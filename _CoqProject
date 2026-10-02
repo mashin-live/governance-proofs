@@ -38,3 +38,15 @@ theories/lambda_intent/Typing.v
 theories/lambda_intent/Semantics.v
 theories/lambda_intent/Metatheory.v
 theories/lambda_intent/Composition.v
+theories/DirectiveTotality.v
+theories/DelegationNonEscalation.v
+theories/LedgerCompleteness.v
+theories/NetworkGovernance.v
+theories/SourceTraceCorrespondence.v
+theories/TemporalPolicyEvolution.v
+theories/TrustSpecParam.v
+theories/ResourceRadius.v
+theories/RuntimeVocab.v
+theories/MaintainCharter.v
+theories/MaintainCharterRuntimeVocab.v
+theories/MaintainCharterWidened.v

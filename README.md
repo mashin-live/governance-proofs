@@ -18,10 +18,11 @@ primitives as specific event patterns.
 
 ## Summary
 
-- **41 modules**, approximately 14,000 lines of Rocq, **572 theorems** (463 interaction-tree + 109 lambda^intent)
+- **47 modules**, approximately 19,000 lines of Rocq, **726 theorems** (617 interaction-tree + 109 lambda^intent)
 - **Zero admitted lemmas** (every theorem fully proved)
 - **Rocq 8.19.2** (formerly Coq) with Interaction Trees 5.2.1, paco 4.2.3, ExtLib 0.13.0
 - Capstone: **Governed Cognitive Completeness** theorem combining six properties in one result
+- Capstone: **Maintain Charter** -- the runtime's own step function proven no-bypass, fail-closed, and faithful (`MaintainCharter.v`), re-discharged over the full runtime effect surface (`MaintainCharterWidened.v`)
 
 ## What Is Proved
 
