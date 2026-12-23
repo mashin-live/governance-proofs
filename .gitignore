@@ -6,11 +6,15 @@
 *.aux
 .*.aux
 
-# Generated Makefiles (recreate with: coq_makefile -f _CoqProject -o CoqMakefile)
+# Generated Makefiles (recreate with: coq_makefile -f _CoqProject -o CoqMakefile, which the
+# committed Makefile wrapper runs). Makefile.conf and .Makefile.d are what a bare
+# `coq_makefile -o Makefile` leaves behind (it also overwrites the wrapper); never commit them.
+# GAP-5573: a tracked .Makefile.d covered 29 of 82 modules.
 CoqMakefile
 CoqMakefile.conf
 Makefile.conf
 .CoqMakefile.d
+.Makefile.d
 .coqdeps.d
 
 # OCaml build artifacts
@@ -27,4 +31,16 @@ extracted/*.o
 
 # macOS
 .DS_Store
+extracted_v2/_build/
+
 .lia.cache
+.nia.cache
+theories/.lia.cache
+theories/.nia.cache
+
+# Separate Extraction (theories/Extraction.v) writes OCaml into the build directory,
+# and ExtractPredictorV2 writes the reference predictor into extracted_v2/
+/*.ml
+/*.mli
+/extracted/
+/extracted_v2/

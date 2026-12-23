@@ -1,0 +1,270 @@
+# axiom_policy.txt -- the axiom allowance every theorem in the kernel tree is checked against.
+#
+# Read by verify_assumptions.sh Gate 1 (GAP-5602). The gate's POPULATION is not listed here: it is
+# DERIVED on every run, every Theorem/Lemma/Corollary/Proposition/Fact in every top-level module
+# _CoqProject builds (./theorem_population.sh), and each one is `Print Assumptions`-ed. This file
+# only says what each one is ALLOWED to depend on. It is arrival-gated in both directions:
+#
+#   * a module in _CoqProject with no `module` line here      -> FAIL, named (classify it)
+#   * a `module` line for a module _CoqProject does not build -> FAIL, named (stale)
+#   * a theorem depending on an axiom its tier does not allow
+#     and no `exception` line names                           -> FAIL, named (theorem + axiom)
+#   * an `exception` whose theorem no longer exists, or no
+#     longer depends on that axiom                            -> FAIL, named (un-bank it)
+#
+# Format, whitespace-separated, `#` comments:
+#   tier <name> [<axiom-or-prefix.*> ...]     what a tier allows (no entries = closed, 0 axioms)
+#   module <Module> <tier>                    one line per top-level _CoqProject module
+#   exception <qualified theorem> <axiom>     one named theorem may carry one named extra axiom
+#
+# theories/lambda_intent*/ is NOT in scope: a separate research calculus that
+# deliberately uses admits/axioms and is not extracted (see verify_assumptions.sh). The gate
+# prints how many modules it excluded on that ground.
+
+# -- tiers -------------------------------------------------------------------------------------
+# kernel: InteractionTrees' bisimulation_is_eq, the standard treatment of itree equivalence as
+#   Leibniz equality. The ONLY axiom the governance kernel may carry.
+tier kernel EqAxiom.bisimulation_is_eq
+# certified: the certified-execution tranche (TierA*), 0 axioms, nothing allowed.
+tier certified
+# float: proven modulo Coq's PrimFloat/PrimInt63 KERNEL PRIMITIVES (definition-less hardware ops,
+#   not propositional axioms); anything else is a real axiom and fails.
+tier float PrimFloat.* PrimInt63.*
+
+# -- modules (one per top-level theories/*.v in _CoqProject) ------------------------------------
+module Prelude kernel
+# computer-fork:12 (a) (lane L986, 2026-10-25): the computer-fork vocabulary.
+module ForkVocab kernel
+module GoalVocab kernel
+module Directives kernel
+module Governance kernel
+module Interpreter kernel
+module Functor kernel
+module Safety kernel
+module Convergence kernel
+module Category kernel
+module Completeness kernel
+module TrustSpec kernel
+module HashChainSpec kernel
+module StandingAuthenticity kernel
+module InterpreterSpec kernel
+module DirectiveTotality kernel
+module Subsumption kernel
+module CognitiveArchitecture kernel
+module Oracle kernel
+module OracleNeutrality kernel
+module GoalDirected kernel
+module Rice kernel
+module GovernedCognitiveCompleteness kernel
+module Transparency kernel
+module ExpressiveMinimality kernel
+module GovernanceAlgebra kernel
+module MonoidalCategory kernel
+module EffectAlgebra kernel
+module EffectHandlers kernel
+module CapabilityComposition kernel
+module TraceSemantics kernel
+module LedgerConnection kernel
+module IntentEffectCorrespondence kernel
+module DelegationNonEscalation kernel
+module AuthorityNonAmplification kernel
+module GrantLedgerCompleteness kernel
+module LedgerCompleteness kernel
+module VersionMonotonicity kernel
+module NetworkGovernance kernel
+module SemanticUndecidability kernel
+module SourceTraceCorrespondence kernel
+module TemporalPolicyEvolution kernel
+module Provenance kernel
+module NonInterference kernel
+module CoterminousBoundary kernel
+module GovernedMetaprogramming kernel
+module MaintainCharter kernel
+module MaintainCharterRuntimeVocab kernel
+module MaintainCharterWidened kernel
+module CoterminousEvolution kernel
+module FormalVerificationEvolution kernel
+module GateVerifierIntegrity kernel
+module Quorum kernel
+module BudgetAdmission kernel
+module GuardrailVerdict kernel
+module FlowDecision kernel
+module TrustCap kernel
+module PromotionGate kernel
+module PerceptionMediation kernel
+module PerceptionCompleteness kernel
+module SensorAuthenticity kernel
+module ActingScope kernel
+module Extraction kernel
+module TrustSpecParam kernel
+module ResourceRadius kernel
+module TrustSpecBridge kernel
+module RuntimeVocab kernel
+module InterpreterParam kernel
+module ParametricCapstone kernel
+
+# -- named exceptions ---------------------------------------------------------------------------
+# Found 2026-10-11 by the first run over the derived population (GAP-5602): these theorems were
+# never in the old hand-written list, and they depend on a stdlib axiom outside their tier. None
+# is cited in CLAIMS.md and none is a dependency of any theorem that IS (those all pass their
+# tier). Banked by name so the gate is green on today's tree and red on any NEW one (GAP-6422).
+#
+# The 16 Eqdep.Eq_rect_eq.eq_rect_eq exceptions that were here (CapabilityComposition and
+# EffectAlgebra) were removed under GAP-6422: they came from `dependent destruction` on the VisF
+# case of within_capsF, now replaced by the axiom-free within_capsF_vis_inv.
+#
+# Classical_Prop.classic (excluded middle) in the Rice/undecidability results; the module's own
+# summary says classical logic is used, and it is standard for undecidability proofs. Permanent
+# stated exceptions by founder ruling rice-classic-axiom-exceptions:1 (a), 2026-10-18 (GAP-6422):
+exception MashinGov.SemanticUndecidability.boundary_disclosure Classical_Prop.classic
+exception MashinGov.SemanticUndecidability.classical_halting Classical_Prop.classic
+exception MashinGov.SemanticUndecidability.governance_cannot_be_extended_to_semantics Classical_Prop.classic
+exception MashinGov.SemanticUndecidability.no_extension_closes_gap Classical_Prop.classic
+exception MashinGov.SemanticUndecidability.rice_reduces_to_halting Classical_Prop.classic
+exception MashinGov.SemanticUndecidability.rice_theorem Classical_Prop.classic
+
+# -- the axiom register (founder ruling load-bearing-theorem-set:1, option D, 2026-10-17) ------
+# Every theorem whose `Print Assumptions` is NOT "Closed under the global context" is named below,
+# with exactly the axioms Coq reports for it. A tier allowance says what MAY appear; this register
+# says what DOES, theorem by theorem, so no axiom dependence is hidden inside a tier. Gate 1
+# compares it with Coq in both directions (a new dependence or a vanished one is red by name).
+# The `axiom` lines give the reason each named axiom is acceptable; a `depends` row naming an
+# axiom with no reason line is red. The `depends` rows are written by
+# `./verify_assumptions.sh --write-register` from what Coq reports; the reasons are written by hand.
+#
+#   axiom <name or prefix.*> <reason...>
+#   depends <qualified theorem> <axiom>[,<axiom>...]
+axiom EqAxiom.bisimulation_is_eq InteractionTrees' standard treatment of itree bisimilarity (eutt/eq_itree) as Leibniz equality. The semantic-safety results over the governed interpreter (interp of itree DirectiveE) rewrite under it. It is not an admit; it is the one axiom the kernel tier allows, and public claims state it (CLAIMS.md footnote 1, the claims calibration).
+axiom Classical_Prop.classic Excluded middle, used only by the Rice/halting undecidability results in SemanticUndecidability (a classical argument by design). Each of those theorems also carries an exception line above; none is a dependency of a theorem CLAIMS.md cites.
+axiom PrimFloat.* Coq's IEEE-754 kernel primitives (definition-less hardware operations, not propositional axioms). Only the float tier (the float modules of certified execution) may use them; CLAIMS.md states those results as proven-modulo-PrimFloat.
+axiom PrimInt63.* Coq's 63-bit machine-integer kernel primitives, reached through PrimFloat's conversions in the float tier; same standing as PrimFloat.*.
+depends MashinGov.CapabilityComposition.cap_morphism_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.code_contributes_nothing_left EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.code_contributes_nothing_right EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.same_caps_no_escalation EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.seq_caps_bounded EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.seq_dual_guarantee EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.tensor_caps_bounded EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.tensor_dual_guarantee EqAxiom.bisimulation_is_eq
+depends MashinGov.CapabilityComposition.tensor_within_caps EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.branch_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.call_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.code_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.composed_morphism_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.mashin_morphism_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.memory_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Category.reason_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.call_governed_forall EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.cognitive_capabilities_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.compute_governed_forall EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.memory_governed_forall EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.observe_governed_forall EqAxiom.bisimulation_is_eq
+depends MashinGov.CognitiveArchitecture.reason_governed_forall EqAxiom.bisimulation_is_eq
+depends MashinGov.Completeness.coterminous_governance EqAxiom.bisimulation_is_eq
+depends MashinGov.Completeness.expressiveness_contains_governance EqAxiom.bisimulation_is_eq
+depends MashinGov.Completeness.governance_contains_expressiveness EqAxiom.bisimulation_is_eq
+depends MashinGov.Completeness.governed_turing_completeness EqAxiom.bisimulation_is_eq
+depends MashinGov.Completeness.translated_program_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Convergence.all_pure_executors_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Convergence.fixed_point EqAxiom.bisimulation_is_eq
+depends MashinGov.Convergence.governance_convergence EqAxiom.bisimulation_is_eq
+depends MashinGov.Convergence.governed_level_0 EqAxiom.bisimulation_is_eq
+depends MashinGov.Convergence.governed_level_step EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.boundary_equivalence EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_boundary_exists EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_dual_guarantee EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_morphism_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_safety EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_subsumption EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.coterminous_turing_complete EqAxiom.bisimulation_is_eq
+depends MashinGov.CoterminousBoundary.gov_permissive_preserves_expressiveness EqAxiom.bisimulation_is_eq
+depends MashinGov.DelegationNonEscalation.governed_delegation_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.bind_within_caps EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.dual_guarantee EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.gov_safe_independent_of_caps EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.governed_effect_completeness EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.seq_comp_caps EqAxiom.bisimulation_is_eq
+depends MashinGov.EffectAlgebra.seq_comp_same_caps EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedCognitiveCompleteness.governed_cognitive_completeness EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.compose_all_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.compose_all_then_materialize_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.composed_ops_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.composed_then_materialize_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.coterminous_preserved EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.form_does_not_execute EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.form_equality_decidable EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.form_manipulation_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.governed_evolution_preserves_safety EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.governed_metaprogramming_complete EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.inspection_no_capability_grant EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.materialization_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.modify_is_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.no_bypass_form_to_machine EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.reflect_is_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.reflect_modify_materialize_pipeline EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.sequential_composition_concat_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.sequential_form_composition_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.splice_pure EqAxiom.bisimulation_is_eq
+depends MashinGov.GovernedMetaprogramming.splice_then_materialize_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.IntentEffectCorrespondence.governed_interp_mediated EqAxiom.bisimulation_is_eq
+depends MashinGov.IntentEffectCorrespondence.governed_traces_mediated EqAxiom.bisimulation_is_eq
+depends MashinGov.IntentEffectCorrespondence.intent_effect_correspondence EqAxiom.bisimulation_is_eq
+depends MashinGov.InterpreterSpec.interp_directive_denied_no_io EqAxiom.bisimulation_is_eq
+depends MashinGov.InterpreterSpec.interp_directive_ok_implies_gov_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.InterpreterSpec.interp_directives_always_gov_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharter.maintain_charter_holds EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharter.no_bypass_single_effect_site EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharter.runtime_form_inert EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharter.runtime_form_materialization_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharterRuntimeVocab.maintain_charter_runtimevocab_holds EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharterRuntimeVocab.rv_denied_no_io EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharterWidened.maintain_charter_widened_holds EqAxiom.bisimulation_is_eq
+depends MashinGov.MaintainCharterWidened.wide_denied_no_io EqAxiom.bisimulation_is_eq
+depends MashinGov.MonoidalCategory.assoc_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.MonoidalCategory.braid_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.MonoidalCategory.monoidal_composition_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.MonoidalCategory.tensor_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.budget_bounded EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.budget_composition EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.compositional_governance EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.network_coterminous EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.network_dual_guarantee EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.network_governance_record EqAxiom.bisimulation_is_eq
+depends MashinGov.NetworkGovernance.remote_directive_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.Oracle.governed_oracle_completeness EqAxiom.bisimulation_is_eq
+depends MashinGov.Oracle.governed_oracle_completeness_summary EqAxiom.bisimulation_is_eq
+depends MashinGov.OracleNeutrality.safety_invariant_under_engine EqAxiom.bisimulation_is_eq
+depends MashinGov.OracleNeutrality.three_engine_safety EqAxiom.bisimulation_is_eq
+depends MashinGov.Safety.denied_ask_performs_no_io EqAxiom.bisimulation_is_eq
+depends MashinGov.Safety.gov_safe_per_io_fails_for_Gov EqAxiom.bisimulation_is_eq
+depends MashinGov.Safety.governed_interp_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.Safety.governed_interp_safe_false EqAxiom.bisimulation_is_eq
+depends MashinGov.SemanticUndecidability.boundary_disclosure Classical_Prop.classic
+depends MashinGov.SemanticUndecidability.classical_halting Classical_Prop.classic
+depends MashinGov.SemanticUndecidability.governance_cannot_be_extended_to_semantics Classical_Prop.classic
+depends MashinGov.SemanticUndecidability.no_extension_closes_gap Classical_Prop.classic
+depends MashinGov.SemanticUndecidability.rice_reduces_to_halting Classical_Prop.classic
+depends MashinGov.SemanticUndecidability.rice_theorem Classical_Prop.classic
+depends MashinGov.SourceTraceCorrespondence.coterminous_over_B EqAxiom.bisimulation_is_eq
+depends MashinGov.SourceTraceCorrespondence.safety_over_B EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.content_governed_safe_under_Gov EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.content_plus_structural_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.structural_safety_is_idempotent EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.structural_subsumes_content EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.subsumption_asymmetry EqAxiom.bisimulation_is_eq
+depends MashinGov.Subsumption.unfiltered_handler_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.monotone_policy_composition EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.no_ungoverned_window EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.policy_change_governed EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.policy_coterminous EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.policy_evolution_record EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.safety_under_bounded_relaxation EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.safety_under_restriction EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.temporal_policy_evolution_complete EqAxiom.bisimulation_is_eq
+depends MashinGov.TemporalPolicyEvolution.versioned_policy_safe EqAxiom.bisimulation_is_eq
+depends MashinGov.TraceSemantics.trace_of_bind EqAxiom.bisimulation_is_eq
+depends MashinGov.Transparency.bind_ret_r_void1 EqAxiom.bisimulation_is_eq
+depends MashinGov.Transparency.gov_step_permissive EqAxiom.bisimulation_is_eq
+depends MashinGov.Transparency.governed_goal_preservation EqAxiom.bisimulation_is_eq
+depends MashinGov.Transparency.governed_same_result EqAxiom.bisimulation_is_eq
+depends MashinGov.Transparency.governed_transparency EqAxiom.bisimulation_is_eq

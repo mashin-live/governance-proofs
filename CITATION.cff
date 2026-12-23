@@ -16,8 +16,6 @@ keywords:
   - AI governance
   - structural governance
   - coinduction
-  - governed metaprogramming
-  - homoiconicity
 
 references:
   - type: article
@@ -62,14 +60,6 @@ references:
 
   - type: article
     title: "Cryptographic Registry Provenance: Structural Defense Against Dependency Confusion in AI Package Ecosystems"
-    authors:
-      - family-names: McCann
-        given-names: Alan Lawrence
-    year: 2026
-    notes: "arXiv preprint (to appear)"
-
-  - type: article
-    title: "Governed Metaprogramming for Intelligent Systems: Reclassifying Eval as a Governed Effect"
     authors:
       - family-names: McCann
         given-names: Alan Lawrence

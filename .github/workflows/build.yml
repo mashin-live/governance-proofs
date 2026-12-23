@@ -30,6 +30,9 @@ jobs:
             startGroup "Build proofs"
               make -j2
             endGroup
+            startGroup "make verify (axiom gate, purity scan, claim map, derived counts)"
+              make verify
+            endGroup
 
       - name: Verify no admitted lemmas
         if: success()

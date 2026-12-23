@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * InterpreterSpec: Verified Interpreter Specification
 
@@ -19,7 +24,8 @@
     [gov_safe] predicate from Safety.v, establishing:
     - When the spec allows a directive, the corresponding [Gov h]
       interpretation satisfies [gov_safe false]
-    - When the spec denies a directive, no I/O occurs
+    - When the spec denies a directive, the directive's governed
+      trace performs no I/O after the denial (GAP-11650)
     - Hash chain state is correctly threaded through execution
 
     This approach follows seL4 (Haskell spec tested against C)
@@ -207,22 +213,38 @@ Section InterpreterSpec.
 
       When [interp_directive] denies a directive, the Elixir runtime
       returns an error tuple and performs no I/O. In the ITree model,
-      denial corresponds to the [Gov h] pipeline's TrustCheck (or
-      PermissionCheck, etc.) returning false, which leads to
-      [ITree.spin] -- a divergent computation that never produces
-      an IOE event.
+      the decision is the answer to the governance check that opens
+      the directive's governed trace [interp (Gov h) (trigger d)]
+      (the TrustCheck, the Elixir [check_trust_ceiling]); a denial
+      ends the trace in [ITree.spin], which performs no event.
 
-      We prove that [ITree.spin] satisfies [gov_safe] (no IO occurs).
-      This was already proved in Safety.v as [spin_gov_safe]. *)
+      The bridge: [step_allows] reads the decision as that check's
+      answer, and the theorem concludes, for THIS directive's trace,
+      that the continuation after the answer the decision gives holds
+      no IO permission and performs no IO event
+      ([Safety.answered_ask_performs_no_io]). The conclusion names the
+      ask and the decision, and it is false for an allowed ask whose
+      handler performs IO ([Safety.allowed_ask_performs_io]), so the
+      denial hypothesis carries the proof.
+
+      History (GAP-11650): this theorem concluded
+      [gov_safe R false ITree.spin], which holds with no hypothesis. *)
+
+  (** The decision, read as the answer to the governance check. *)
+  Definition step_allows (r : StepResult) : bool :=
+    match r with
+    | StepOk _ _ => true
+    | StepDenied _ => false
+    end.
 
   Theorem interp_directive_denied_no_io :
-    forall R (d : DirectiveE R) (st : InterpreterState)
+    forall (h : base_handler) R (d : DirectiveE R) (st : InterpreterState)
            (reason : DenialReason),
       interp_directive d st = StepDenied reason ->
-      @gov_safe R false ITree.spin.
+      answered_ask_performs_no_io h d (step_allows (interp_directive d st)).
   Proof.
-    intros R d st reason Hdenied.
-    apply spin_gov_safe.
+    intros h R d st reason Hdenied.
+    rewrite Hdenied. apply denied_ask_performs_no_io.
   Qed.
 
   (** The denial reason is always CapabilityDenied when a

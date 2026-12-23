@@ -1,7 +1,10 @@
 -Q theories MashinGov
 -arg -w -arg -notation-overridden
 
+# Area: governance kernel (axiom_policy tier kernel)
 theories/Prelude.v
+theories/ForkVocab.v
+theories/GoalVocab.v
 theories/Directives.v
 theories/Governance.v
 theories/Interpreter.v
@@ -12,10 +15,13 @@ theories/Category.v
 theories/Completeness.v
 theories/TrustSpec.v
 theories/HashChainSpec.v
+theories/StandingAuthenticity.v
 theories/InterpreterSpec.v
+theories/DirectiveTotality.v
 theories/Subsumption.v
 theories/CognitiveArchitecture.v
 theories/Oracle.v
+theories/OracleNeutrality.v
 theories/GoalDirected.v
 theories/Rice.v
 theories/GovernedCognitiveCompleteness.v
@@ -28,25 +34,72 @@ theories/EffectHandlers.v
 theories/CapabilityComposition.v
 theories/TraceSemantics.v
 theories/LedgerConnection.v
+theories/IntentEffectCorrespondence.v
+theories/DelegationNonEscalation.v
+theories/AuthorityNonAmplification.v
+theories/GrantLedgerCompleteness.v
+theories/LedgerCompleteness.v
+theories/VersionMonotonicity.v
+theories/NetworkGovernance.v
+theories/SemanticUndecidability.v
+theories/SourceTraceCorrespondence.v
+theories/TemporalPolicyEvolution.v
+theories/Provenance.v
+theories/NonInterference.v
 theories/CoterminousBoundary.v
 theories/GovernedMetaprogramming.v
+theories/MaintainCharter.v
+theories/MaintainCharterRuntimeVocab.v
+theories/MaintainCharterWidened.v
+theories/CoterminousEvolution.v
+theories/FormalVerificationEvolution.v
+theories/GateVerifierIntegrity.v
+theories/Quorum.v
+theories/BudgetAdmission.v
+theories/PerceptionMediation.v
+theories/PerceptionCompleteness.v
+theories/SensorAuthenticity.v
+theories/ActingScope.v
+theories/GuardrailVerdict.v
+theories/FlowDecision.v
+theories/TrustCap.v
+theories/PromotionGate.v
 theories/Extraction.v
+theories/TrustSpecParam.v
+theories/ResourceRadius.v
+theories/TrustSpecBridge.v
+theories/RuntimeVocab.v
+theories/InterpreterParam.v
+theories/ParametricCapstone.v
 
-# Lambda^intent calculus (OSI paper)
+# The lambda^intent calculus v1 (research artifact; excluded from the axiom gate)
 theories/lambda_intent/Syntax.v
 theories/lambda_intent/Typing.v
 theories/lambda_intent/Semantics.v
 theories/lambda_intent/Metatheory.v
 theories/lambda_intent/Composition.v
-theories/DirectiveTotality.v
-theories/DelegationNonEscalation.v
-theories/LedgerCompleteness.v
-theories/NetworkGovernance.v
-theories/SourceTraceCorrespondence.v
-theories/TemporalPolicyEvolution.v
-theories/TrustSpecParam.v
-theories/ResourceRadius.v
-theories/RuntimeVocab.v
-theories/MaintainCharter.v
-theories/MaintainCharterRuntimeVocab.v
-theories/MaintainCharterWidened.v
+
+# The intent-calculus extension: MT_core and lambda^intent v2 (research artifact; excluded from the axiom gate)
+theories/lambda_intent/MTCore.v
+theories/lambda_intent/MTCoreSemantics.v
+theories/lambda_intent/MTCoreTransfer.v
+theories/lambda_intent/MTCoreCorrespondence.v
+theories/lambda_intent/MTCoreTheoremB.v
+theories/lambda_intent_v2/TypingV2.v
+theories/lambda_intent_v2/SemanticsV2.v
+theories/lambda_intent_v2/MediationV2.v
+theories/lambda_intent_v2/MetatheoryV2.v
+theories/lambda_intent_v2/PreservationV2.v
+theories/lambda_intent_v2/ConfinementV2.v
+theories/lambda_intent_v2/MTCoreV2.v
+theories/lambda_intent_v2/MTCoreCorrespondenceV2.v
+theories/lambda_intent_v2/MTCoreTheoremBV2.v
+theories/lambda_intent_v2/MTFlowV2.v
+theories/lambda_intent_v2/MTIterV2.v
+theories/lambda_intent_v2/MTApprovalV2.v
+theories/lambda_intent_v2/EvalFuelV2.v
+theories/lambda_intent_v2/MTCallV2.v
+theories/lambda_intent_v2/MTExprOracleV2.v
+theories/lambda_intent_v2/MTForEachV2.v
+theories/lambda_intent_v2/PredictorV2.v
+theories/lambda_intent_v2/ExtractPredictorV2.v

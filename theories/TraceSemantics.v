@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * TraceSemantics: Execution Traces for Governed Programs
 
@@ -42,20 +47,60 @@ Import ListNotations.
 
 Inductive TraceEvent :=
   | TE_GovCheck : GovernanceStage -> bool -> TraceEvent
-  | TE_IO : string -> TraceEvent.
+  | TE_IO : string -> TraceEvent
+  (** A recorded SENSE outcome (governed perception, step 5a, 2026-10-05).
+      The inbound mirror of [TE_IO]: where [TE_IO] records an effect the
+      machine performed on the world, [TE_Sense] records something the
+      world told the cell -- admitted or refused at ingress, delivered to a
+      subscriber under a grant decision, or handled by catch-up (late,
+      skipped, coalesced). The payload [Directives.SenseEvent] carries the
+      sense identity (kind, sensor, seq) and the outcome kind with its
+      reason / subscriber / grant / lateness, so that the completeness fold
+      ([LedgerConnection.trace_to_ledger], which hashes every event of a
+      trace) records each outcome as its own row with nothing left to
+      infer: that is what [perception_completeness] (step 5b) needs, and
+      why the outcome is a trace EVENT rather than a flag on some other
+      event. See the block comment in Directives.v for the per-kind
+      reasoning.
+
+      Governance classification: a sense event is NEITHER a governance
+      check NOR an I/O event. It is an input, not an effect, so it does not
+      consume the "seen a passing check" obligation that [trace_governed]
+      tracks for I/O; and its own mediation (every delivered sense is
+      preceded by its admission row) is the perception twin of
+      [IntentEffectCorrespondence.trace_mediated], stated over this
+      constructor in step 5b. *)
+  | TE_Sense : SenseEvent -> TraceEvent.
 
 (** Classify trace events. *)
 Definition is_gov_event (e : TraceEvent) : bool :=
   match e with
   | TE_GovCheck _ _ => true
   | TE_IO _ => false
+  | TE_Sense _ => false
   end.
 
 Definition is_io_event (e : TraceEvent) : bool :=
   match e with
   | TE_GovCheck _ _ => false
   | TE_IO _ => true
+  | TE_Sense _ => false
   end.
+
+Definition is_sense_event (e : TraceEvent) : bool :=
+  match e with
+  | TE_GovCheck _ _ => false
+  | TE_IO _ => false
+  | TE_Sense _ => true
+  end.
+
+(** The three classes partition the events: every trace event is exactly
+    one of governance / I/O / sense. *)
+Lemma trace_event_class_partition :
+  forall e, (is_gov_event e = true /\ is_io_event e = false /\ is_sense_event e = false)
+         \/ (is_gov_event e = false /\ is_io_event e = true /\ is_sense_event e = false)
+         \/ (is_gov_event e = false /\ is_io_event e = false /\ is_sense_event e = true).
+Proof. destruct e; simpl; auto. Qed.
 
 (* ================================================================= *)
 (* Trace Extraction                                                    *)
@@ -218,6 +263,9 @@ Fixpoint trace_governed (seen_gov : bool) (trace : list TraceEvent)
   | TE_GovCheck _ false :: rest => trace_governed seen_gov rest
   | TE_IO _ :: rest =>
       seen_gov = true /\ trace_governed false rest
+  (* A sense is an input, not an effect: it neither needs the passing check
+     nor consumes it. Its own discipline is the perception twin (step 5b). *)
+  | TE_Sense _ :: rest => trace_governed seen_gov rest
   end.
 
 Definition well_governed_trace (trace : list TraceEvent) : Prop :=
@@ -241,7 +289,17 @@ Proof.
       * apply IH. exact H.
     + (* TE_IO *)
       simpl. intros [Habs _]. discriminate.
+    + (* TE_Sense: transparent *)
+      simpl. intros H. apply IH. exact H.
 Qed.
+
+(** A sense event is transparent to the governance discipline, at any
+    flag: recording what the world said never changes whether the
+    machine's next effect is mediated. *)
+Lemma well_governed_sense_transparent :
+  forall seen se trace,
+    trace_governed seen (TE_Sense se :: trace) <-> trace_governed seen trace.
+Proof. intros. simpl. reflexivity. Qed.
 
 (** A trace of only governance checks is governed. *)
 Lemma well_governed_gov_only :

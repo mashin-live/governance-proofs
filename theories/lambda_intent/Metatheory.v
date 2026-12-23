@@ -35,41 +35,10 @@ Open Scope list_scope.
 (** ** Auxiliary Lemmas *)
 (* ================================================================== *)
 
-(** Canonical forms: well-typed values have predictable shapes *)
-
 (** Canonical forms lemmas: well-typed values have predictable shapes.
-    These are standard and proved by inversion on the value and typing
-    derivations, with case analysis on T_Sub. *)
-
-(** We need a helper: inversion on typing through T_Sub chains.
-    A value typed at a specific type via T_Sub must have a derivation
-    without T_Sub at some point (the "canonical" derivation). *)
-
-Lemma canonical_forms_bool :
-  forall v,
-    value v ->
-    has_type nil v TBool cap_empty ->
-    v = tbool true \/ v = tbool false.
-Proof.
-  intros v Hval Htype.
-  (* The difficulty is T_Sub: has_type nil v TBool kap for some
-     kap subset cap_empty, then subsumption to cap_empty.
-     Since cap_empty has no elements, kap subset cap_empty
-     means kap is effectively empty too.
-
-     We proceed by induction on the typing derivation, noting
-     that only T_Bool and T_Sub can produce TBool. *)
-  inversion Hval; subst;
-    inversion Htype; subst; try (destruct b; auto; fail).
-  - (* T_Sub on tbool *) admit.
-  - (* T_Sub on tint - impossible type *) admit.
-  - (* etc *)
-Abort.
-
-(** The canonical forms proofs require careful handling of T_Sub
-    chains. We use a simpler approach: prove that values of a given
-    type have the expected shape, handling T_Sub by noting that
-    subsumption only changes capabilities, not types. *)
+    T_Sub chains are handled by first proving that values of a given
+    type have the expected shape at any capability set (subsumption
+    only changes capabilities, not types), then specializing. *)
 
 Lemma value_typed_bool_shape :
   forall v kap,

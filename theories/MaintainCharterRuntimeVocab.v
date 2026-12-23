@@ -20,7 +20,7 @@
     (the deployed atom is unchanged; RuntimeVocab is the authority). It does so WITHOUT
     perturbing the deeply-woven [coq_Capability] / [DirectiveE] enums (whose extension would
     ripple through the record [CapSet] in Provenance, the exhaustive matches in
-    NonInterference / ProjectionSoundness / CapabilityComposition / Extraction, and would
+    NonInterference / CapabilityComposition / Extraction, and would
     additionally require 11 new [DirectiveE] constructors + parameter records for the
     directive families the enum never modeled). Instead:
 
@@ -32,9 +32,11 @@
           [kore_interp_directive_differential_test.exs] pins Elixir == this OCaml atom).
 
       (2) It re-discharges the three charter conjuncts over that reference
-          ([maintain_charter_runtimevocab_holds]): (A) no-bypass and (B3) denied-does-no-I/O
-          are reused verbatim from [Safety] (they are vocabulary-INDEPENDENT -- about [Gov h]
-          and [ITree.spin]); (B1) every effectful ask is decided and (B2) default-deny are
+          ([maintain_charter_runtimevocab_holds]): (A) no-bypass is reused verbatim from
+          [Safety] (vocabulary-INDEPENDENT -- about [Gov h]); (B3) denied-does-no-I/O feeds
+          THIS reference's decision to the ask's governance check and concludes, from
+          [Safety.denied_ask_performs_no_io], that the ask's trace performs no I/O after it
+          (GAP-11650); (B1) every effectful ask is decided and (B2) default-deny are
           immediate over the total [rv_interp_directive]; (C) enactment (the fold) reproduces
           the reference exactly.
 
@@ -199,8 +201,12 @@ Section RuntimeVocabReference.
     rvs_prev     : Hash;
   }.
 
-  (** Denial reason over the string vocabulary: the capability is a runtime string. *)
-  Inductive RVDenial := RVCapabilityDenied (cap : string) (trust : TrustLevel).
+  (** Denial reason over the string vocabulary: the capability is a runtime string,
+      or the tag is one the kernel does not know (kore-unknown-directive-fail-closed:1:
+      the kernel is total, an unknown tag is denied rather than read as "no capability"). *)
+  Inductive RVDenial :=
+    | RVCapabilityDenied (cap : string) (trust : TrustLevel)
+    | RVUnknownDirective (tag : string).
 
   Inductive RVStepResult :=
     | RVStepOk (new_hash : Hash) (state' : RVInterpState)
@@ -214,9 +220,10 @@ Section RuntimeVocabReference.
       hash through unchanged. StepResult-for-StepResult identical to
       [Kore.interp_directive_fallback/4] and [governance_stubs.interp_directive_cb]. *)
   Definition rv_interp_directive (tag : string) (st : RVInterpState) : RVStepResult :=
-    match RuntimeVocab.rv_required_cap tag with
-    | None => RVStepOk (rvs_prev st) st
-    | Some cap =>
+    match RuntimeVocab.rv_tag_verdict tag with
+    | RuntimeVocab.TagNoCapability => RVStepOk (rvs_prev st) st
+    | RuntimeVocab.TagUnknown => RVStepDenied (RVUnknownDirective tag)
+    | RuntimeVocab.TagRequires cap =>
         if RuntimeVocab.rv_capability_allowed (rvs_trust st) cap (rvs_declared st)
         then let nh := compute_hash tag (rvs_prev st) in
              RVStepOk nh (mk_rv_state (rvs_trust st) (rvs_declared st) nh)
@@ -290,11 +297,12 @@ Section RuntimeVocabReference.
       (exists r, rv_interp_directive tag st = RVStepDenied r).
   Proof.
     intros tag st. unfold rv_interp_directive.
-    destruct (RuntimeVocab.rv_required_cap tag) as [cap|].
+    destruct (RuntimeVocab.rv_tag_verdict tag) as [cap| |].
     - destruct (RuntimeVocab.rv_capability_allowed (rvs_trust st) cap (rvs_declared st)).
       + left. eexists. eexists. reflexivity.
       + right. eexists. reflexivity.
     - left. eexists. eexists. reflexivity.
+    - right. eexists. reflexivity.
   Qed.
 
   (** (B2) Default-deny: an ask whose required capability is not granted at the
@@ -306,23 +314,68 @@ Section RuntimeVocabReference.
       exists r, rv_interp_directive tag st = RVStepDenied r.
   Proof.
     intros tag st cap Hreq Hden. unfold rv_interp_directive.
-    rewrite Hreq, Hden. eexists. reflexivity.
+    rewrite (RuntimeVocab.rv_tag_verdict_required tag cap Hreq), Hden.
+    eexists. reflexivity.
   Qed.
 
-  (** (B3) A denied ask performs NO I/O. Vocabulary-independent: reuses
-      [spin_gov_safe] from [Safety], exactly as the enum charter's (B3). *)
+  (** (B4) Fail-closed on the UNKNOWN (kore-unknown-directive-fail-closed:1): a tag
+      the kernel does not know is denied, naming the tag, at every trust level and
+      for every declared set. Before this, it passed through as "no capability". *)
+  Theorem rv_unknown_directive_denied :
+    forall tag st,
+      RuntimeVocab.rv_tag_verdict tag = RuntimeVocab.TagUnknown ->
+      rv_interp_directive tag st = RVStepDenied (RVUnknownDirective tag).
+  Proof. intros tag st H. unfold rv_interp_directive. rewrite H. reflexivity. Qed.
+
+  (** The runtime reference's decision, read as the answer to a governance check. *)
+  Definition rv_allows (r : RVStepResult) : bool :=
+    match r with
+    | RVStepOk _ _ => true
+    | RVStepDenied _ => false
+    end.
+
+  (** (B3)'s conclusion: an ask [d] whose governance check is answered with the
+      deployed atom's decision on [tag] at [st] holds no IO permission and performs no
+      IO event on its governed trace after that answer. [d] ranges over every ask the
+      decision gates; the ask whose own tag is [tag] ([directive_tag d = tag]) is one
+      instance. Pinned non-vacuous by [rv_charter_b3_conclusion_needs_denial]. *)
+  Definition rv_charter_b3_conclusion R (d : DirectiveE R) (tag : string)
+      (st : RVInterpState) : Prop :=
+    answered_ask_performs_no_io h d (rv_allows (rv_interp_directive tag st)).
+
+  (** (B3) A denied ask performs NO I/O: the decision is a denial, so the ask's
+      governed trace performs no I/O after it ([Safety.denied_ask_performs_no_io]).
+      Before GAP-11650 this concluded [gov_safe R false ITree.spin], which holds for
+      every ask. *)
   Theorem rv_denied_no_io :
-    forall R (tag : string) (st : RVInterpState) r,
+    forall R (d : DirectiveE R) (tag : string) (st : RVInterpState) r,
       rv_interp_directive tag st = RVStepDenied r ->
-      @gov_safe R false ITree.spin.
-  Proof. intros R tag st r _. apply spin_gov_safe. Qed.
+      rv_charter_b3_conclusion R d tag st.
+  Proof.
+    intros R d tag st r Hr. unfold rv_charter_b3_conclusion.
+    rewrite Hr. apply denied_ask_performs_no_io.
+  Qed.
+
+  (** GOVERNED PERCEPTION (step 5a, 2026-10-05): the inbound admission request is
+      NOT an effect ask. Fed to the runtime-faithful reference step it passes
+      through with the hash unchanged, exactly as the suspension directive does,
+      because [RuntimeVocab.rv_required_cap] answers None for it BY NAME. Its
+      decision is [RuntimeVocab.rv_admit_sense] (total and default-deny there),
+      and its ledger row is the sense event the trace carries ([TE_Sense]); the
+      effect charter neither decides nor records it, and this pin keeps that
+      boundary explicit on the charter's own reference. *)
+  Theorem rv_sense_admit_passes_through :
+    forall st,
+      rv_interp_directive Directives.admission_request_tag st
+        = RVStepOk (rvs_prev st) st.
+  Proof. intros st. unfold rv_interp_directive. reflexivity. Qed.
 
   (* ================================================================= *)
   (* The maintain charter, over the DEPLOYED string vocabulary.          *)
   (* ================================================================= *)
 
   (** The charter, its three conjuncts carried over the runtime-faithful
-      reference. (A) and (B3) are vocabulary-independent and discharged by the
+      reference. (A) is vocabulary-independent and discharged by the
       same [Safety] theorems the enum charter uses; (B1)/(B2) are immediate over
       the total [rv_interp_directive]; (C) is [rv_enact_fold_faithful]. *)
   Definition maintain_charter_runtimevocab : Prop :=
@@ -340,9 +393,15 @@ Section RuntimeVocabReference.
           RuntimeVocab.rv_capability_allowed (rvs_trust st) cap (rvs_declared st) = false ->
           exists r, rv_interp_directive tag st = RVStepDenied r)
       /\
-      (forall R (tag : string) (st : RVInterpState) r,
+      (* (B3) a denied ask performs no I/O on its governed trace. *)
+      (forall R (d : DirectiveE R) (tag : string) (st : RVInterpState) r,
           rv_interp_directive tag st = RVStepDenied r ->
-          @gov_safe R false ITree.spin) )
+          rv_charter_b3_conclusion R d tag st)
+      /\
+      (* (B4) the kernel is total: a tag it does not know is denied. *)
+      (forall tag st,
+          RuntimeVocab.rv_tag_verdict tag = RuntimeVocab.TagUnknown ->
+          exists r, rv_interp_directive tag st = RVStepDenied r) )
     /\
     (* (C) enactment (the fold) reproduces the runtime reference exactly. *)
     (forall tags st,
@@ -351,11 +410,12 @@ Section RuntimeVocabReference.
   Theorem maintain_charter_runtimevocab_holds : maintain_charter_runtimevocab.
   Proof.
     unfold maintain_charter_runtimevocab.
-    refine (conj _ (conj (conj _ (conj _ _)) _)).
+    refine (conj _ (conj (conj _ (conj _ (conj _ _))) _)).
     - intros R t. apply governed_interp_safe_false.
     - intros tag st. apply rv_every_ask_decided.
     - intros tag st cap Hreq Hden. apply (rv_default_deny tag st cap Hreq Hden).
-    - intros R tag st r Hr. apply (rv_denied_no_io R tag st r Hr).
+    - intros R d tag st r Hr. apply (rv_denied_no_io R d tag st r Hr).
+    - intros tag st Hu. eexists. apply (rv_unknown_directive_denied tag st Hu).
     - intros tags st. apply rv_enact_fold_faithful.
   Qed.
 
@@ -395,23 +455,29 @@ Section RuntimeVocabReference.
            (mk_rv_state tl (map cap_to_string declared) prev)).
   Proof.
     intros R d tl declared prev Hne.
-    (* The enum required cap vs the runtime required cap, via the bridge. *)
-    pose proof (required_cap_bridge R d Hne) as Hreq.
+    (* The enum required cap vs the runtime THREE-WAY verdict: every tag the enum can
+       produce is KNOWN to the kernel (never TagUnknown), effectful constructors require
+       the bridged capability, observability constructors require none. *)
+    assert (Hver :
+      RuntimeVocab.rv_tag_verdict (directive_tag d) =
+        match capability_for_directive d with
+        | Some c => RuntimeVocab.TagRequires (cap_to_string c)
+        | None => RuntimeVocab.TagNoCapability
+        end).
+    { destruct d; try (exfalso; apply Hne; reflexivity); reflexivity. }
     unfold result_corresponds, InterpreterSpec.interp_directive, rv_interp_directive.
-    simpl in *.
+    rewrite Hver.
     destruct (capability_for_directive d) as [c|] eqn:Hcap.
-    - (* effectful directive: rewrite the runtime required cap to Some (cap_to_string c) *)
-      rewrite Hreq.
-      (* both branches now gated by the SAME allow bit, via capability_allowed_bridge *)
-      rewrite (capability_allowed_bridge tl c declared).
+    - (* effectful directive: both branches gated by the SAME allow bit *)
       simpl.
+      rewrite (capability_allowed_bridge tl c declared).
       destruct (RuntimeVocab.rv_capability_allowed tl (cap_to_string c) (map cap_to_string declared)).
       + (* allowed: same advanced hash over the same tag *)
         reflexivity.
       + (* denied: same capability string + trust *)
         split; reflexivity.
-    - (* observability directive: rv required cap is None; both StepOk, hash unchanged *)
-      rewrite Hreq. reflexivity.
+    - (* observability directive: no capability on either side; both StepOk, hash unchanged *)
+      reflexivity.
   Qed.
 
   (** The SOLE divergence, pinned (GAP-5240, ruled by the founder 2026-09-26): at
@@ -439,3 +505,17 @@ Section RuntimeVocabReference.
   Qed.
 
 End RuntimeVocabReference.
+
+(** (B3) is not vacuous over the deployed vocabulary (GAP-11650): for a tag the atom
+    allows (["record_step"], the observability directive's own tag) and a handler that
+    performs IO, the conclusion FAILS. The charter's (B3) holds only by its denial
+    hypothesis. *)
+Theorem rv_charter_b3_conclusion_needs_denial :
+  forall (Hash : Type) (compute_hash : string -> Hash -> Hash)
+         (st : RVInterpState Hash) (p : RecordStepParams),
+    ~ rv_charter_b3_conclusion one_io_handler Hash compute_hash unit
+        (RecordStep p) (directive_tag (RecordStep p)) st.
+Proof.
+  intros Hash compute_hash st p. unfold rv_charter_b3_conclusion. cbn.
+  apply allowed_ask_performs_io.
+Qed.

@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * Completeness: Turing Completeness via Register Machine Simulation
 
@@ -17,7 +22,7 @@
     Additionally, we prove behavioral equivalence: the translation
     produces the same register state as the reference register
     machine semantics, under any memory handler that correctly
-    implements store-then-recall.
+    behaves store-then-recall.
 
     Corresponds to Section 5, Theorem 5.1 of
     "Four Primitives Suffice: Expressive Completeness for

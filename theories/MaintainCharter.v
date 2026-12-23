@@ -32,12 +32,18 @@
       - (A) is [Safety.governed_interp_safe_false]: for every executor program,
         the governed interpretation is [gov_safe false] -- the only way I/O
         happens is through the governed path. That IS "effects factor through
-        the chokepoint / no bypass".
+        the chokepoint / no bypass". Since GAP-11642 (2026-12-20) [gov_safe]
+        also says that every I/O follows a check that answered allow, that a
+        denial revokes permission, and that the permission one allow grants
+        ends with the effect it admitted ([Safety.io_after_denial_not_safe]).
       - (B) is the fail-closed shape of [InterpreterSpec]/[DirectiveTotality]:
         every effectful ask is DECIDED ([no_escape_hatch] -- no silent third
         path), an ask whose capability is not granted is DENIED
         ([soundness_reverse] -- default-deny), and a denied ask performs no I/O
-        ([interp_directive_denied_no_io]).
+        ([interp_directive_denied_no_io]: on the ask's own governed trace, after
+        the governance check answered with the interpreter's decision for it, no
+        IO permission and no IO event; since GAP-11650, and false for an allowed
+        ask whose handler performs IO, [charter_b3_conclusion_needs_denial]).
 
     (C) is the NEW work. Following the reflexive move in
     [GovernedMetaprogramming] (the runtime step is itself a [Form]; [form_op]
@@ -252,6 +258,16 @@ Section MaintainCharterDev.
   (* The maintain charter                                               *)
   (* ================================================================= *)
 
+  (** (B3)'s conclusion for one ask [d] at state [st]: the ask's governed
+      trace [interp (Gov h) (trigger d)], after its governance check answered
+      with the reference interpreter's decision for [d] at [st], holds no IO
+      permission and performs no IO event. Named so that
+      [charter_b3_conclusion_needs_denial] below pins it to what the charter
+      states: it is false for an allowed ask whose handler performs IO. *)
+  Definition charter_b3_conclusion R (d : DirectiveE R) (st : ISt) : Prop :=
+    answered_ask_performs_no_io h d
+      (step_allows Hash (@interp_directive Hash compute_hash R d st)).
+
   (** The charter as a single Proposition with its three conjuncts. *)
   Definition maintain_charter : Prop :=
     (* (A) Effects factor through the single governed chokepoint (no bypass):
@@ -278,10 +294,11 @@ Section MaintainCharterDev.
                              (@is_declared_caps Hash st) = false ->
           exists r, @interp_directive Hash compute_hash R d st = StepDenied Hash r)
       /\
-      (* (B3) a denied ask performs NO I/O. *)
+      (* (B3) a denied ask performs NO I/O: on its own governed trace, after
+         the check answered with the decision (deny), nothing performs IO. *)
       (forall R (d : DirectiveE R) (st : ISt) r,
           @interp_directive Hash compute_hash R d st = StepDenied Hash r ->
-          @gov_safe R false ITree.spin) )
+          charter_b3_conclusion R d st) )
     /\
     (* (C) the reified runtime step, enacted by folding over the stream,
        faithfully reproduces the reference interpreter. *)
@@ -304,13 +321,27 @@ Section MaintainCharterDev.
       intros R d st cap Hcap Hden.
       exact (soundness_reverse Hash compute_hash R d st cap Hcap Hden).
     - (* (B3) denied ask does no I/O -- InterpreterSpec.interp_directive_denied_no_io *)
-      intros R d st r Hr.
-      exact (interp_directive_denied_no_io Hash compute_hash R d st r Hr).
+      intros R d st r Hr. unfold charter_b3_conclusion.
+      exact (interp_directive_denied_no_io Hash compute_hash h R d st r Hr).
     - (* (C) faithfulness over the fold -- NEW *)
       intros ds st. apply runtime_form_enacts_faithfully.
   Qed.
 
 End MaintainCharterDev.
+
+(** (B3) is not vacuous (GAP-11650): its conclusion FAILS for an ask the
+    reference interpreter allows (an observability directive) when the handler
+    performs IO. So the charter's (B3) holds only because of its denial
+    hypothesis; a (B3) whose conclusion held for every ask would not compile
+    against this lemma. *)
+Theorem charter_b3_conclusion_needs_denial :
+  forall (Hash : Type) (compute_hash : string -> Hash -> Hash)
+         (st : InterpreterState Hash) (p : RecordStepParams),
+    ~ charter_b3_conclusion one_io_handler Hash compute_hash unit (RecordStep p) st.
+Proof.
+  intros Hash compute_hash st p. unfold charter_b3_conclusion. cbn.
+  apply allowed_ask_performs_io.
+Qed.
 
 (* -------------------------------------------------------------------------
    OPEN (honest scope of conjunct C, per spike 4).

@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * Safety: All Effects Are Governed
 
@@ -23,8 +28,15 @@
     that captures governance safety as a semantic property of
     interaction trees. Unlike the structural proofs above,
     [gov_safe] is non-trivial: it is FALSE for bare IO events
-    (Vis (inr1 e) k) at the [false] level, and TRUE for any
-    tree produced by [interp (Gov h)]. *)
+    (Vis (inr1 e) k) at the [false] level, FALSE for any tree
+    that performs IO after a governance check answered deny
+    ([io_after_denial_not_safe]), and TRUE for any tree produced
+    by [interp (Gov h)] ([governed_interp_safe]). Permission to
+    perform IO follows only an allow, and it lasts for the one
+    effect that allow admitted (GAP-11642). On the governed trace of
+    one ask, the continuation of a denial performs no IO event at all
+    ([denied_ask_performs_no_io]), while that of an allow can
+    ([allowed_ask_performs_io]) (GAP-11650). *)
 
 From MashinGov Require Import Prelude.
 From MashinGov Require Import Directives.
@@ -245,29 +257,46 @@ Definition cheating_executor : impure_executor unit :=
     of the resulting interaction tree?
 
     [gov_safe] answers this with a coinductive predicate over
-    [itree GovIOE R] that tracks IO permissions:
+    [itree GovIOE R] indexed by a bool, "IO is permitted here":
 
-    - [gov_safe false t]: t never performs bare IO without
-      first going through a governance event
-    - [gov_safe true t]: t is allowed to perform IO (governance
-      has already been checked on this path)
+    - A governance event [GovCheck s] sets the permission to ITS
+      OWN ANSWER, whatever the permission was before: an allow
+      ([b = true]) grants it, a deny ([b = false]) revokes it.
+      Nothing else grants permission.
+    - An IO event requires permission. The IO events that follow
+      one allow with no governance event between them are the one
+      effect that allow admitted (in [Gov h]: the base handler's
+      IO for one directive), and they share its permission.
+    - The permission is consumed when that effect ends: the next
+      governance event replaces it with its own answer, so every
+      later effect needs an allow of its own.
 
-    GovE events (governance checks) grant IO permission: they
-    transition from [false] to [true]. IOE events (actual IO)
-    require permission: they can only appear under [true].
-
-    This predicate is non-trivial:
+    So [gov_safe false t] says: every IO event in [t] is preceded
+    by a governance check that answered allow, and no governance
+    event (in particular no denial) stands between that allow and
+    the IO. In particular:
     - [Vis (inr1 e) k] does NOT satisfy [gov_safe false]
-      (no matching constructor: GS_IOE requires [true])
+      ([bare_io_not_safe]: GS_IOE requires [true])
+    - a tree that asks, is told no, and then performs IO does NOT
+      satisfy [gov_safe] at ANY starting permission
+      ([io_after_denial_not_safe])
     - [interp (Gov h) t] DOES satisfy [gov_safe false]
-      for any t (the main theorem below) *)
+      for any t (the main theorem below)
+
+    History (GAP-11642, 2026-12-20): the first form of this
+    predicate continued [GS_GovE] with [F true (k b)] for both
+    answers, so one check, even a denial, licensed every later IO.
+    That form was satisfied by "ask once, be told no, then perform
+    IO forever". The continuation is now [F b (k b)]. *)
 
 Section GovSafe.
 
   Context {R : Type}.
 
   (** The generating functor for gov_safe, indexed by a bool
-      that tracks whether IO permission has been granted. *)
+      that tracks whether IO is permitted at this point. A
+      governance check's continuation is indexed by that check's
+      own answer [b]: permission follows only an allow. *)
   Variant gov_safeF (F : bool -> itree GovIOE R -> Prop)
       : bool -> itreeF GovIOE R (itree GovIOE R) -> Prop :=
     | GS_Ret : forall allowed r,
@@ -276,7 +305,7 @@ Section GovSafe.
         F allowed t ->
         gov_safeF F allowed (TauF t)
     | GS_GovE : forall allowed (s : GovernanceStage) k,
-        (forall b : bool, F true (k b)) ->
+        (forall b : bool, F b (k b)) ->
         gov_safeF F allowed (VisF (inl1 (GovCheck s)) k)
     | GS_IOE : forall (X : Type) (e : IOE X) (k : X -> itree GovIOE R),
         (forall x : X, F true (k x)) ->
@@ -343,9 +372,196 @@ Section GovSafe.
     apply GS_Tau. right. apply CIH.
   Qed.
 
+  (* --- What a governance check decides (GAP-11642) --- *)
+
+  (** The continuation a governance check hands its answer [b] to,
+      read off an unfolded node by a match, so that using it needs no
+      inversion of a dependent equality (and no axiom). [None] for
+      every other node. *)
+  Definition gov_check_cont (o : itreeF GovIOE R (itree GovIOE R)) (b : bool)
+      : option (itree GovIOE R) :=
+    match o with
+    | VisF e k =>
+        match e with
+        | inl1 g =>
+            match g in GovE Y
+                  return (Y -> itree GovIOE R) -> option (itree GovIOE R) with
+            | GovCheck _ => fun k' => Some (k' b)
+            end k
+        | inr1 _ => None
+        end
+    | _ => None
+    end.
+
+  (** Whether an unfolded node is an IO event. *)
+  Definition is_io_node (o : itreeF GovIOE R (itree GovIOE R)) : bool :=
+    match o with
+    | VisF e _ => match e with inl1 _ => false | inr1 _ => true end
+    | _ => false
+    end.
+
+  (** The continuations of an IO node, read off by a match. *)
+  Definition io_conts (P : itree GovIOE R -> Prop)
+      (o : itreeF GovIOE R (itree GovIOE R)) : Prop :=
+    match o with
+    | VisF e k => match e with inr1 _ => forall x, P (k x) | inl1 _ => True end
+    | _ => True
+    end.
+
+  (** After an IO event the same effect may continue: its continuations
+      keep the permission. *)
+  Lemma gov_safeF_io_conts :
+    forall F allowed o, gov_safeF F allowed o -> io_conts (F true) o.
+  Proof. intros F allowed o H. destruct H; cbn; auto. Qed.
+
+  Lemma gov_safeF_check_cont :
+    forall F allowed o, gov_safeF F allowed o ->
+    forall b t, gov_check_cont o b = Some t -> F b t.
+  Proof.
+    intros F allowed o H b t Ht.
+    destruct H; cbn in Ht; try discriminate.
+    injection Ht as <-. apply H.
+  Qed.
+
+  Lemma gov_safeF_io_needs_permission :
+    forall F allowed o, gov_safeF F allowed o ->
+    is_io_node o = true -> allowed = true.
+  Proof.
+    intros F allowed o H Hio.
+    destruct H; cbn in Hio; try discriminate; reflexivity.
+  Qed.
+
+  (** Bare IO, of any answer type, is not [gov_safe false]. *)
+  Lemma bare_io_not_safe_any :
+    forall (X : Type) (e : IOE X) (k : X -> itree GovIOE R),
+      ~ gov_safe false (Vis (inr1 e) k).
+  Proof.
+    intros X e k H. punfold H. red in H.
+    pose proof (gov_safeF_io_needs_permission _ _ _ H eq_refl) as Hf.
+    discriminate Hf.
+  Qed.
+
+  (** A governance check decides the permission that follows it,
+      whatever permission came before: the continuation of answer
+      [b] is held to [gov_safe b]. Permission follows only an allow,
+      and a check ends the permission of the effect before it. *)
+  Lemma gov_safe_check_decides :
+    forall allowed (s : GovernanceStage) (k : bool -> itree GovIOE R),
+      gov_safe allowed (Vis (inl1 (GovCheck s)) k) ->
+      forall b : bool, gov_safe b (k b).
+  Proof.
+    intros allowed s k H b.
+    punfold H. red in H.
+    pose proof (gov_safeF_check_cont _ _ _ H b (k b) eq_refl) as Hk.
+    pclearbot. exact Hk.
+  Qed.
+
+  (** A denial revokes IO permission, even when IO was permitted
+      before the check. *)
+  Corollary denial_revokes_permission :
+    forall allowed (s : GovernanceStage) (k : bool -> itree GovIOE R),
+      gov_safe allowed (Vis (inl1 (GovCheck s)) k) ->
+      gov_safe false (k false).
+  Proof.
+    intros allowed s k H. exact (gov_safe_check_decides allowed s k H false).
+  Qed.
+
+  (** Negative test (GAP-11642): a tree whose governance check answers
+      deny and which then performs IO is NOT gov_safe, at ANY starting
+      permission. "Ask once, be told no, then act anyway" is rejected. *)
+  Theorem io_after_denial_not_safe :
+    forall allowed (s : GovernanceStage) (k : bool -> itree GovIOE R)
+           (X : Type) (e : IOE X) (k' : X -> itree GovIOE R),
+      k false = Vis (inr1 e) k' ->
+      ~ gov_safe allowed (Vis (inl1 (GovCheck s)) k).
+  Proof.
+    intros allowed s k X e k' Hk H.
+    pose proof (denial_revokes_permission allowed s k H) as Hf.
+    rewrite Hk in Hf. exact (bare_io_not_safe_any X e k' Hf).
+  Qed.
+
+  (** The attack in its plainest form: ask, and whatever the answer,
+      perform IO. Not gov_safe at any starting permission. *)
+  Corollary ask_then_io_anyway_not_safe :
+    forall allowed (s : GovernanceStage)
+           (X : Type) (e : IOE X) (k' : X -> itree GovIOE R),
+      ~ gov_safe allowed
+          (Vis (inl1 (GovCheck s)) (fun _ : bool => Vis (inr1 e) k')).
+  Proof.
+    intros allowed s X e k'.
+    exact (io_after_denial_not_safe allowed s _ X e k' eq_refl).
+  Qed.
+
+  (* --- Performing no IO at all (GAP-11650) --- *)
+
+  (** [performs_no_io t]: no IO event is reachable in [t], whatever any
+      governance check in it answers. This is stronger than
+      [gov_safe false t], which admits IO after a later check answers
+      allow: here no answer to any later check leads to IO. It is the
+      predicate charter conjunct (B3) concludes about the trace that
+      follows a denied ask. *)
+  Variant performs_no_ioF (F : itree GovIOE R -> Prop)
+      : itreeF GovIOE R (itree GovIOE R) -> Prop :=
+    | NI_Ret : forall r, performs_no_ioF F (RetF r)
+    | NI_Tau : forall t, F t -> performs_no_ioF F (TauF t)
+    | NI_GovE : forall (s : GovernanceStage) k,
+        (forall b : bool, F (k b)) ->
+        performs_no_ioF F (VisF (inl1 (GovCheck s)) k).
+
+  Definition performs_no_io_ (F : itree GovIOE R -> Prop)
+      : itree GovIOE R -> Prop :=
+    fun t => performs_no_ioF F (observe t).
+
+  Lemma performs_no_io_mon : monotone1 performs_no_io_.
+  Proof.
+    unfold monotone1. intros t r r' IN LE.
+    unfold performs_no_io_ in *. destruct IN; constructor; auto.
+  Qed.
+
+  #[local] Hint Resolve performs_no_io_mon : paco.
+
+  Definition performs_no_io : itree GovIOE R -> Prop :=
+    paco1 performs_no_io_ bot1.
+
+  Lemma performs_no_ioF_not_io :
+    forall F o, performs_no_ioF F o -> is_io_node o = false.
+  Proof. intros F o H. destruct H; reflexivity. Qed.
+
+  Lemma performs_no_ioF_check_cont :
+    forall F o, performs_no_ioF F o ->
+    forall b t, gov_check_cont o b = Some t -> F t.
+  Proof.
+    intros F o H b t Ht. destruct H; cbn in Ht; try discriminate.
+    injection Ht as <-. apply H.
+  Qed.
+
+  (** Negative test: a tree that performs an IO event does not perform
+      no IO. The predicate is not vacuous. *)
+  Lemma io_is_not_no_io :
+    forall (X : Type) (e : IOE X) (k : X -> itree GovIOE R),
+      ~ performs_no_io (Vis (inr1 e) k).
+  Proof.
+    intros X e k H. punfold H. red in H.
+    pose proof (performs_no_ioF_not_io _ _ H) as Hf. discriminate Hf.
+  Qed.
+
+  (** A tree that performs no IO is [gov_safe] at every permission. *)
+  Lemma performs_no_io_gov_safe :
+    forall allowed t, performs_no_io t -> gov_safe allowed t.
+  Proof.
+    pcofix CIH. intros allowed t Ht.
+    punfold Ht. red in Ht. pfold. red.
+    destruct Ht as [r0 | t' Ht' | s k Hk].
+    - constructor.
+    - apply GS_Tau. pclearbot. right. apply CIH. exact Ht'.
+    - apply GS_GovE. intros b. right. specialize (Hk b). pclearbot.
+      apply CIH. exact Hk.
+  Qed.
+
 End GovSafe.
 
 #[global] Hint Resolve gov_safe_mon : paco.
+#[global] Hint Resolve performs_no_io_mon : paco.
 
 (* ================================================================= *)
 (* Main Semantic Safety Theorem                                       *)
@@ -365,16 +581,20 @@ End GovSafe.
     - [Tau]: one Tau step, then coinduction (GS_Tau + CIH)
     - [Vis d k]: the Gov pipeline unfolds as:
       1. Four pre-governance GovE events (TrustCheck, PermissionCheck,
-         PhaseValidation, PreHooks), each granting IO permission
+         PhaseValidation, PreHooks); after each, the permission is that
+         check's own answer
       2. If all pass: the base handler [h] runs via [translate inr1],
-         which produces IOE events (allowed because permission = true)
+         which produces IOE events (allowed because the last check,
+         PreHooks, answered allow, so permission = true)
       3. Three post-governance GovE events (Guardrails, ProvenanceRecord,
-         EventBroadcast)
+         EventBroadcast), each again setting the permission to its own
+         answer, which ends the permission of the effect just performed
       4. Finally [Tau (interp (Gov h) (k result))], where coinduction
-         applies
+         applies at whatever permission the last check left
 
-    Denied branches (any governance check returns false) result in
-    [ITree.spin], which is vacuously safe.
+    Denied branches (any pre-governance check answers deny) continue at
+    permission [false] and result in [ITree.spin], which performs no
+    event at all.
 
     The theorem is strengthened to quantify over [allowed] so the
     coinductive hypothesis works at both [true] and [false]. *)
@@ -468,7 +688,7 @@ Section MainSafetyTheorem.
                 ** (* IO tree taus: GS_Tau + inner coinduction *)
                    pfold. red. cbn.
                    apply GS_Tau. right. apply CIH2.
-                ** (* IO tree performs IO: GS_IOE (allowed=true) + inner coinduction *)
+                ** (* IO tree performs IO: GS_IOE (allowed=true, the same admitted effect) + inner coinduction *)
                    pfold. red. cbn.
                    apply GS_IOE. intros x. right. apply CIH2.
              ++ (* Pre-hooks denied: spin *)
@@ -476,28 +696,28 @@ Section MainSafetyTheorem.
                 repeat rewrite (bisimulation_is_eq _ _ (bind_ret_l _ _)).
                 cbn.
                 eapply paco2_mon.
-                apply (@bind_spin_gov_safe _ _ _ true).
+                apply (@bind_spin_gov_safe _ _ _ false).
                 intros ? ? [].
           -- (* Phase denied: spin *)
              left.
              repeat rewrite (bisimulation_is_eq _ _ (bind_ret_l _ _)).
              cbn.
              eapply paco2_mon.
-             apply (@bind_spin_gov_safe _ _ _ true).
+             apply (@bind_spin_gov_safe _ _ _ false).
              intros ? ? [].
         * (* Permission denied: spin *)
           left.
           repeat rewrite (bisimulation_is_eq _ _ (bind_ret_l _ _)).
           cbn.
           eapply paco2_mon.
-          apply (@bind_spin_gov_safe _ _ _ true).
+          apply (@bind_spin_gov_safe _ _ _ false).
           intros ? ? [].
       + (* Trust denied: spin *)
         left.
         repeat rewrite (bisimulation_is_eq _ _ (bind_ret_l _ _)).
         cbn.
         eapply paco2_mon.
-        apply (@bind_spin_gov_safe _ _ _ true).
+        apply (@bind_spin_gov_safe _ _ _ false).
         intros ? ? [].
   Qed.
 
@@ -508,3 +728,219 @@ Section MainSafetyTheorem.
   Proof. intros. apply governed_interp_safe. Qed.
 
 End MainSafetyTheorem.
+
+(* ================================================================= *)
+(* A denied ask performs no IO, on the governed trace (GAP-11650)     *)
+(* ================================================================= *)
+
+(** ** The trace that follows a denied ask
+
+    [interp (Gov h) (trigger d)] is the governed trace of a program
+    that asks [d] once: the object conjunct (A) is about, for the
+    program [trigger d]. Its first event is a governance check, and
+    [answered_ask_performs_no_io h d b] says what follows when that
+    check answers [b]: the continuation holds no IO permission
+    ([gov_safe false]) and performs no IO event, whatever any later
+    check answers ([performs_no_io]).
+
+    [denied_ask_performs_no_io] proves it for the answer deny, the
+    permission half from conjunct (A) by the GAP-11642 rule that a
+    check's continuation is held to that check's own answer
+    ([gov_safeF_check_cont], the step behind [denial_revokes_permission]).
+    [allowed_ask_performs_io] proves it FALSE for the answer allow and
+    a handler that performs IO, so the predicate tells a denial from an
+    allow. The charters' (B3) apply it to the decision the reference
+    interpreter reached for the ask: the answer is that decision, and
+    (B3) holds because the decision is a denial.
+
+    History: before GAP-11650, (B3) concluded [gov_safe R false ITree.spin],
+    a closed fact that names no ask and holds for an allowed one too. *)
+
+Section DeniedAsk.
+
+  Variable h : base_handler.
+
+  Definition answered_ask_performs_no_io {R} (d : DirectiveE R) (b : bool)
+      : Prop :=
+    exists t,
+      @gov_check_cont R (observe (interp (Gov h) (trigger d))) b = Some t
+      /\ @gov_safe R false t
+      /\ @performs_no_io R t.
+
+  Theorem denied_ask_performs_no_io :
+    forall R (d : DirectiveE R), answered_ask_performs_no_io d false.
+  Proof.
+    intros R d. unfold answered_ask_performs_no_io.
+    eexists. split; [reflexivity | split].
+    - (* No IO permission after the denial: conjunct (A), at the
+         check's own answer (GAP-11642). *)
+      pose proof (governed_interp_safe_false h R (trigger d)) as H.
+      punfold H. red in H.
+      pose proof (gov_safeF_check_cont _ _ _ H false _ eq_refl) as Hk.
+      pclearbot. exact Hk.
+    - (* No IO event at all: the denied branch never reaches the
+         handler. *)
+      pfold. red. cbn. constructor. left.
+      pcofix CIH. pfold. red. cbn. constructor. right. exact CIH.
+  Qed.
+
+End DeniedAsk.
+
+(** A base handler that performs one IO event per directive. *)
+Definition one_io_handler : base_handler :=
+  fun R _ => Vis (PerformIO R "effect") (fun r => Ret r).
+
+(** Non-vacuity of [answered_ask_performs_no_io]: when the first check
+    answers allow (and the later checks do too), the handler's IO is
+    reached. So the conclusion of (B3) does not hold for an allowed ask,
+    and a (B3) that concludes it must use its denial hypothesis. *)
+Theorem allowed_ask_performs_io :
+  forall R (d : DirectiveE R),
+    ~ answered_ask_performs_no_io one_io_handler d true.
+Proof.
+  intros R d (t & Heq & _ & Hno).
+  cbn in Heq. injection Heq as <-.
+  (* PermissionCheck, PhaseValidation and PreHooks, each answered allow. *)
+  punfold Hno. red in Hno. cbn in Hno.
+  pose proof (performs_no_ioF_check_cont _ _ Hno true _ eq_refl) as H1.
+  pclearbot. punfold H1. red in H1. cbn in H1.
+  pose proof (performs_no_ioF_check_cont _ _ H1 true _ eq_refl) as H2.
+  pclearbot. punfold H2. red in H2. cbn in H2.
+  pose proof (performs_no_ioF_check_cont _ _ H2 true _ eq_refl) as H3.
+  pclearbot. punfold H3. red in H3. cbn in H3.
+  (* The handler's IO event. *)
+  pose proof (performs_no_ioF_not_io _ _ H3) as Hf. discriminate Hf.
+Qed.
+
+(* ================================================================= *)
+(* Why the permission lasts for one effect, not one IO event          *)
+(* ================================================================= *)
+
+(** ** The per-IO-event reading is false, and why that is not a defect
+
+    [gov_safe] lets the IO events that follow one allow, with no
+    governance event between them, share that allow's permission:
+    they are the one effect the allow admitted. A stricter reading,
+    in which every single IO event needs an allow of its own
+    ([GS_IOE] continuing at [false]), is FALSE for [Gov h]: the base
+    handler for one directive is any [itree IOE R], and may perform
+    several IO events after the single admission decision for that
+    directive. [gov_safe_per_io_fails_for_Gov] below exhibits such a
+    handler. The second IO event is part of the same admitted
+    directive, with no governance answer, allow or deny, between the
+    two; nothing follows a denial. The unit of permission is therefore
+    the directive (the effect), as Directive Totality requires: every
+    effectful capability has exactly one directive form, decided once. *)
+
+Section PerIOEventReading.
+
+  Context {R : Type}.
+
+  Variant gov_safe_per_ioF (F : bool -> itree GovIOE R -> Prop)
+      : bool -> itreeF GovIOE R (itree GovIOE R) -> Prop :=
+    | GSP_Ret : forall allowed r,
+        gov_safe_per_ioF F allowed (RetF r)
+    | GSP_Tau : forall allowed t,
+        F allowed t -> gov_safe_per_ioF F allowed (TauF t)
+    | GSP_GovE : forall allowed (s : GovernanceStage) k,
+        (forall b : bool, F b (k b)) ->
+        gov_safe_per_ioF F allowed (VisF (inl1 (GovCheck s)) k)
+    | GSP_IOE : forall (X : Type) (e : IOE X) (k : X -> itree GovIOE R),
+        (forall x : X, F false (k x)) ->
+        gov_safe_per_ioF F true (VisF (inr1 e) k).
+
+  Definition gov_safe_per_io_ (F : bool -> itree GovIOE R -> Prop)
+      : bool -> itree GovIOE R -> Prop :=
+    fun allowed t => gov_safe_per_ioF F allowed (observe t).
+
+  Lemma gov_safe_per_io_mon : monotone2 gov_safe_per_io_.
+  Proof.
+    unfold monotone2. intros allowed t r r' IN LE.
+    unfold gov_safe_per_io_ in *. inv IN; constructor; auto.
+  Qed.
+
+  #[local] Hint Resolve gov_safe_per_io_mon : paco.
+
+  Definition gov_safe_per_io : bool -> itree GovIOE R -> Prop :=
+    paco2 gov_safe_per_io_ bot2.
+
+  Lemma gov_safe_per_ioF_check_cont :
+    forall F allowed o, gov_safe_per_ioF F allowed o ->
+    forall b t, gov_check_cont o b = Some t -> F b t.
+  Proof.
+    intros F allowed o H b t Ht.
+    destruct H; cbn in Ht; try discriminate.
+    injection Ht as <-. apply H.
+  Qed.
+
+  Lemma gov_safe_per_ioF_io_conts :
+    forall F allowed o, gov_safe_per_ioF F allowed o -> io_conts (F false) o.
+  Proof. intros F allowed o H. destruct H; cbn; auto. Qed.
+
+  Lemma gov_safe_per_ioF_io_needs_permission :
+    forall F allowed o, gov_safe_per_ioF F allowed o ->
+    is_io_node o = true -> allowed = true.
+  Proof.
+    intros F allowed o H Hio.
+    destruct H; cbn in Hio; try discriminate; reflexivity.
+  Qed.
+
+  Lemma gov_safe_per_io_allow_step :
+    forall allowed s (k : bool -> itree GovIOE R),
+      gov_safe_per_io allowed (Vis (inl1 (GovCheck s)) k) ->
+      gov_safe_per_io true (k true).
+  Proof.
+    intros allowed s k H. punfold H. red in H.
+    pose proof (gov_safe_per_ioF_check_cont _ _ _ H true (k true) eq_refl) as Hk.
+    pclearbot. exact Hk.
+  Qed.
+
+End PerIOEventReading.
+
+#[global] Hint Resolve gov_safe_per_io_mon : paco.
+
+(** A base handler that performs two IO events for one directive. *)
+Definition two_io_handler : base_handler :=
+  fun R _ =>
+    Vis (PerformIO unit "first")
+        (fun _ => Vis (PerformIO R "second") (fun r => Ret r)).
+
+(** The per-IO-event reading fails for [Gov two_io_handler] on a single
+    directive, while [gov_safe] holds for it ([governed_interp_safe]). *)
+Theorem gov_safe_per_io_fails_for_Gov :
+  forall R (d : DirectiveE R),
+    ~ @gov_safe_per_io R false (interp (Gov two_io_handler) (trigger d)).
+Proof.
+  intros R d H.
+  unfold trigger in H.
+  rewrite (bisimulation_is_eq _ _ (interp_vis _ _ _)) in H.
+  unfold Gov, pre_governance, post_governance, gov_check, lift_io in H.
+  (* The four pre-governance checks, each answering allow. *)
+  repeat rewrite (bisimulation_is_eq _ _ (bind_bind _ _ _)) in H.
+  rewrite (bisimulation_is_eq _ _ (bind_trigger _ _ _)) in H.
+  apply gov_safe_per_io_allow_step in H. cbn beta iota in H.
+  repeat rewrite (bisimulation_is_eq _ _ (bind_bind _ _ _)) in H.
+  rewrite (bisimulation_is_eq _ _ (bind_trigger _ _ _)) in H.
+  apply gov_safe_per_io_allow_step in H. cbn beta iota in H.
+  repeat rewrite (bisimulation_is_eq _ _ (bind_bind _ _ _)) in H.
+  rewrite (bisimulation_is_eq _ _ (bind_trigger _ _ _)) in H.
+  apply gov_safe_per_io_allow_step in H. cbn beta iota in H.
+  repeat rewrite (bisimulation_is_eq _ _ (bind_bind _ _ _)) in H.
+  rewrite (bisimulation_is_eq _ _ (bind_trigger _ _ _)) in H.
+  apply gov_safe_per_io_allow_step in H. cbn beta iota in H.
+  repeat rewrite (bisimulation_is_eq _ _ (bind_bind _ _ _)) in H.
+  repeat rewrite (bisimulation_is_eq _ _ (bind_ret_l _ _)) in H.
+  (* The handler's first IO event, under the admission. *)
+  unfold two_io_handler in H.
+  rewrite (bisimulation_is_eq _ _ (translate_vis _ _ _ _)) in H.
+  rewrite (bisimulation_is_eq _ _ (bind_vis _ _ _ _ _)) in H.
+  punfold H. red in H. cbn in H.
+  pose proof (gov_safe_per_ioF_io_conts _ _ _ H) as Hc. cbn in Hc.
+  specialize (Hc tt). pclearbot.
+  (* The handler's second IO event: permission was consumed. *)
+  rewrite (bisimulation_is_eq _ _ (translate_vis _ _ _ _)) in Hc.
+  rewrite (bisimulation_is_eq _ _ (bind_vis _ _ _ _ _)) in Hc.
+  punfold Hc. red in Hc. cbn in Hc.
+  pose proof (gov_safe_per_ioF_io_needs_permission _ _ _ Hc eq_refl) as Hf.
+  discriminate Hf.
+Qed.

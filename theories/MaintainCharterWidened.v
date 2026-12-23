@@ -46,8 +46,9 @@
     family's verdict, and RE-PROVES conjunct C (faithful enactment: the reified wide step,
     folded over the stream, reproduces the reference decision fold EXACTLY, including the
     fail-closed short-circuit) over the wider form. Conjuncts A (no-bypass) and B (fail-closed)
-    are discharged by the SAME [Safety] theorems the narrow charters use -- they are
-    effect-surface-INDEPENDENT (about [Gov h] and [ITree.spin]).
+    are discharged by the SAME [Safety] theorems the narrow charters use -- A is
+    effect-surface-INDEPENDENT (about [Gov h]); B3 feeds the wide step's decision to the
+    gated ask's governance check ([Safety.denied_ask_performs_no_io], GAP-11650).
 
     -------------------------------------------------------------------------------------
     DEFINITIONAL CHOICE (extends, does not replace, [MaintainCharter]'s):
@@ -129,6 +130,8 @@ Section MaintainCharterWidenedDev.
 
   Inductive WDenial :=
     | WCapabilityDenied (cap : string) (trust : TrustLevel)  (* REffDirective: ungranted capability *)
+    | WUnknownDirective (tag : string)                       (* REffDirective: a tag the kernel does not know
+                                                                (kore-unknown-directive-fail-closed:1) *)
     | WAuthorityDenied                                       (* AuthorityGate: requires/delegates conjunction failed *)
     | WApprovalDenied                                        (* ApprovalDecision: no affirmative approval (fail-closed) *)
     | WGoalNotMet                                            (* GoalEnforcement: enforced goal not met (halt) *)
@@ -202,9 +205,10 @@ Section MaintainCharterWidenedDev.
   Definition wide_step (e : RuntimeEffect) (st : WState) : WStepResult :=
     match e with
     | REffDirective tag =>
-        match RuntimeVocab.rv_required_cap tag with
-        | None => WStepOk (ws_prev st) st
-        | Some cap =>
+        match RuntimeVocab.rv_tag_verdict tag with
+        | RuntimeVocab.TagNoCapability => WStepOk (ws_prev st) st
+        | RuntimeVocab.TagUnknown => WStepDenied (WUnknownDirective tag)
+        | RuntimeVocab.TagRequires cap =>
             if RuntimeVocab.rv_capability_allowed (ws_trust st) cap (ws_declared st)
             then let (nh, st') := advance tag st in WStepOk nh st'
             else WStepDenied (WCapabilityDenied cap (ws_trust st))
@@ -408,7 +412,20 @@ Section MaintainCharterWidenedDev.
         = WStepDenied (WCapabilityDenied cap (ws_trust st)).
   Proof.
     intros tag rest st cap Hreq Hden. apply wide_enact_denied_halts.
-    simpl. rewrite Hreq, Hden. reflexivity.
+    simpl. rewrite (RuntimeVocab.rv_tag_verdict_required tag cap Hreq), Hden. reflexivity.
+  Qed.
+
+  (** The kernel is total on the wide surface too (kore-unknown-directive-fail-closed:1):
+      a directive tag the kernel does not know HALTS the fold, naming the tag, and nothing
+      after it is enacted. *)
+  Theorem directive_unknown_fail_closed :
+    forall tag rest st,
+      RuntimeVocab.rv_tag_verdict tag = RuntimeVocab.TagUnknown ->
+      wide_enact_fold wide_step (REffDirective tag :: rest) st
+        = WStepDenied (WUnknownDirective tag).
+  Proof.
+    intros tag rest st Hu. apply wide_enact_denied_halts.
+    simpl. rewrite Hu. reflexivity.
   Qed.
 
   (* ----------------------------------------------------------------- *)
@@ -491,11 +508,12 @@ Section MaintainCharterWidenedDev.
   Proof.
     intros e st. destruct e; simpl.
     - (* REffDirective *)
-      destruct (RuntimeVocab.rv_required_cap tag) as [cap|].
+      destruct (RuntimeVocab.rv_tag_verdict tag) as [cap| |].
       + destruct (RuntimeVocab.rv_capability_allowed (ws_trust st) cap (ws_declared st)).
         * left. destruct (advance tag st). eexists. eexists. reflexivity.
         * right. eexists. reflexivity.
       + left. eexists. eexists. reflexivity.
+      + right. eexists. reflexivity.
     - (* REffAuthority *)
       destruct (andb requires_ok delegates_ok).
       + left. destruct (advance "authority" st). eexists. eexists. reflexivity.
@@ -539,14 +557,34 @@ Section MaintainCharterWidenedDev.
   Qed.
 
   (* ----------------------------------------------------------------- *)
-  (* (B3) A denied effect performs NO I/O (vocabulary-independent).      *)
+  (* (B3) A denied effect performs NO I/O on the gated ask's trace.      *)
   (* ----------------------------------------------------------------- *)
 
+  (** The wide step's decision, read as the answer to a governance check. *)
+  Definition wide_allows (r : WStepResult) : bool :=
+    match r with
+    | WStepOk _ _ => true
+    | WStepDenied _ => false
+    end.
+
+  (** (B3)'s conclusion: an ask [d] gated by the runtime decision on [e] at [st]
+      (its governance check answered with [wide_step e st]) holds no IO permission
+      and performs no IO event on its governed trace after that answer. Pinned
+      non-vacuous by [wide_charter_b3_conclusion_needs_denial]. *)
+  Definition wide_charter_b3_conclusion R (d : DirectiveE R) (e : RuntimeEffect)
+      (st : WState) : Prop :=
+    answered_ask_performs_no_io h d (wide_allows (wide_step e st)).
+
+  (** Before GAP-11650 this concluded [gov_safe R false ITree.spin], which holds
+      for every effect. *)
   Theorem wide_denied_no_io :
-    forall R (e : RuntimeEffect) (st : WState) r,
+    forall R (d : DirectiveE R) (e : RuntimeEffect) (st : WState) r,
       wide_step e st = WStepDenied r ->
-      @gov_safe R false ITree.spin.
-  Proof. intros R e st r _. apply spin_gov_safe. Qed.
+      wide_charter_b3_conclusion R d e st.
+  Proof.
+    intros R d e st r Hr. unfold wide_charter_b3_conclusion.
+    rewrite Hr. apply denied_ask_performs_no_io.
+  Qed.
 
   (* ================================================================= *)
   (* The maintain charter, over the WIDENED effect surface.              *)
@@ -579,9 +617,15 @@ Section MaintainCharterWidenedDev.
           RuntimeVocab.rv_capability_allowed (ws_trust st) cap (ws_declared st) = false ->
           exists r, wide_step (REffDirective tag) st = WStepDenied r)
       /\
-      (forall R (e : RuntimeEffect) (st : WState) r,
+      (* (B3) a denied effect performs no I/O on the gated ask's trace. *)
+      (forall R (d : DirectiveE R) (e : RuntimeEffect) (st : WState) r,
           wide_step e st = WStepDenied r ->
-          @gov_safe R false ITree.spin) )
+          wide_charter_b3_conclusion R d e st)
+      /\
+      (* (B4) the kernel is total: an unknown directive tag is denied. *)
+      (forall tag st,
+          RuntimeVocab.rv_tag_verdict tag = RuntimeVocab.TagUnknown ->
+          wide_step (REffDirective tag) st = WStepDenied (WUnknownDirective tag)) )
     /\
     (* (C) *)
     (forall es st,
@@ -590,20 +634,36 @@ Section MaintainCharterWidenedDev.
   Theorem maintain_charter_widened_holds : maintain_charter_widened.
   Proof.
     unfold maintain_charter_widened.
-    refine (conj _ (conj (conj _ (conj _ _)) _)).
+    refine (conj _ (conj (conj _ (conj _ (conj _ _))) _)).
     - (* (A) no bypass -- Safety.v, effect-surface-independent *)
       intros R t. apply governed_interp_safe_false.
     - (* (B1) every wide effect decided -- wide_every_effect_decided *)
       intros e st. apply wide_every_effect_decided.
     - (* (B2) default-deny on the capability family *)
-      intros tag st cap Hreq Hden. simpl. rewrite Hreq, Hden. eexists. reflexivity.
-    - (* (B3) denied does no I/O -- spin_gov_safe *)
-      intros R e st r Hr. apply (wide_denied_no_io R e st r Hr).
+      intros tag st cap Hreq Hden. simpl.
+      rewrite (RuntimeVocab.rv_tag_verdict_required tag cap Hreq), Hden. eexists. reflexivity.
+    - (* (B3) denied does no I/O -- Safety.denied_ask_performs_no_io *)
+      intros R d e st r Hr. apply (wide_denied_no_io R d e st r Hr).
+    - (* (B4) an unknown directive tag is denied *)
+      intros tag st Hu. simpl. rewrite Hu. reflexivity.
     - (* (C) faithful enactment over the WIDENED step -- NEW (S2) *)
       intros es st. apply wide_enact_fold_faithful.
   Qed.
 
 End MaintainCharterWidenedDev.
+
+(** (B3) is not vacuous over the wide surface (GAP-11650): for an effect the wide step
+    allows (an await-resume classification, which never denies) and a handler that
+    performs IO, the conclusion FAILS. *)
+Theorem wide_charter_b3_conclusion_needs_denial :
+  forall (Hash : Type) (compute_hash : string -> Hash -> Hash)
+         (st : WState Hash) (rk : ResumeKind) (p : RecordStepParams),
+    ~ wide_charter_b3_conclusion one_io_handler Hash compute_hash unit
+        (RecordStep p) (REffResume rk) st.
+Proof.
+  intros Hash compute_hash st rk p. unfold wide_charter_b3_conclusion. cbn.
+  apply allowed_ask_performs_io.
+Qed.
 
 (* -------------------------------------------------------------------------
    OPEN (honest scope after S2).
@@ -637,5 +697,6 @@ End MaintainCharterWidenedDev.
         [VersionMonotonicity.v] respectively -- each a further widening that
         re-discharges (C) the same way, the fold shape carrying over.
 
-   Conjuncts (A) and (B1)/(B3) are effect-surface-independent and complete.
+   Conjuncts (A) and (B1)/(B3) are effect-surface-independent and complete; (B3)
+   is stated over the gated ask's governed trace since GAP-11650.
    ------------------------------------------------------------------------- *)

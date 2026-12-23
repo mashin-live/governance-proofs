@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * SourceTraceCorrespondence: Traces Mirror Source Structure
 
@@ -245,15 +250,18 @@ Section SourceTraceProofs.
     intros R d _. eexists. reflexivity.
   Qed.
 
-  (** Every trace event type corresponds to a governance stage. *)
+  (** Every trace event is a governance decision, an effect, or a recorded
+      sense (governed perception, step 5a: the inbound mirror of an effect). *)
   Theorem trace_event_has_stage :
     forall te,
       (exists stage decision, te = TE_GovCheck stage decision) \/
-      (exists tag, te = TE_IO tag).
+      (exists tag, te = TE_IO tag) \/
+      (exists se, te = TE_Sense se).
   Proof.
-    intros [stage decision | tag].
+    intros [stage decision | tag | se].
     - left. eexists. eexists. reflexivity.
-    - right. eexists. reflexivity.
+    - right. left. eexists. reflexivity.
+    - right. right. eexists. reflexivity.
   Qed.
 
   (** Gov check events record the governance decision faithfully. *)

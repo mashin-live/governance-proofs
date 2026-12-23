@@ -1,5 +1,10 @@
-(* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+(* Copyright (c) 2026 Alan Lawrence McCann, Mashin, Inc.
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by Mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * EffectAlgebra: Capability-Indexed Effect System
 
@@ -210,6 +215,34 @@ Section WithinCaps.
 
   #[local] Hint Resolve within_caps_mon : paco.
 
+  (** Inversion for the [VisF] case, proved without [inversion] or
+      [dependent destruction]. Those tactics equate the dependent pair
+      [existT _ X d] and then need [Eqdep.Eq_rect_eq.eq_rect_eq] to
+      recover [d], because the index [X : Type] has no decidable
+      equality. Projecting through a match on the constructor needs no
+      axiom (GAP-6422). *)
+  Definition within_capsF_vis_ok (caps : CapSet)
+    (F : itree DirectiveE R -> Prop)
+    (ot : itreeF DirectiveE R (itree DirectiveE R)) : Prop :=
+    match ot with
+    | VisF d k => directive_in_caps caps d /\ (forall x, F (k x))
+    | _ => True
+    end.
+
+  Lemma within_capsF_vis_ok_of :
+    forall caps F ot,
+      within_capsF caps F ot -> within_capsF_vis_ok caps F ot.
+  Proof. intros caps F ot H. destruct H; cbn; auto. Qed.
+
+  Lemma within_capsF_vis_inv :
+    forall caps F X (d : DirectiveE X) (k : X -> itree DirectiveE R),
+      within_capsF caps F (VisF d k) ->
+      directive_in_caps caps d /\ (forall x, F (k x)).
+  Proof.
+    intros caps F X d k H.
+    exact (within_capsF_vis_ok_of caps F (VisF d k) H).
+  Qed.
+
   Definition within_caps (caps : CapSet)
     : itree DirectiveE R -> Prop :=
     paco1 (within_caps_ caps) bot1.
@@ -386,13 +419,12 @@ Section BindCaps.
       apply WC_Tau. pclearbot.
       right. apply CIH; assumption.
     - (* VisF: bind reduces to Vis e (fun x => bind (k0 x) k) *)
-      rename Ht into Ht_orig.
-      dependent destruction Ht_orig.
+      apply within_capsF_vis_inv in Ht as [Hd Hk0].
       pfold. red. cbn.
       apply WC_Vis.
-      + eapply directive_in_caps_mono; [apply cap_union_subseteq_l | assumption].
+      + eapply directive_in_caps_mono; [apply cap_union_subseteq_l | exact Hd].
       + intros x0. right. apply CIH.
-        * match goal with | [H : forall _, _ |- _] => specialize (H x0); destruct H as [?|[]]; assumption end.
+        * specialize (Hk0 x0). destruct Hk0 as [?|[]]. assumption.
         * assumption.
   Qed.
 
@@ -457,7 +489,7 @@ Theorem no_ambient_effects :
 Proof.
   intros R t Ht X d k Hobs.
   punfold Ht. red in Ht. rewrite Hobs in Ht.
-  dependent destruction Ht.
+  apply within_capsF_vis_inv in Ht as [Ht _].
   unfold is_observability, directive_in_caps, cap_empty in *.
   destruct (capability_for_directive d); auto.
 Qed.
@@ -472,10 +504,9 @@ Corollary effectful_not_empty :
 Proof.
   intros R X d k cap Hcap Hin.
   punfold Hin. red in Hin. cbn in Hin.
-  dependent destruction Hin.
+  apply within_capsF_vis_inv in Hin as [Hin _].
   unfold directive_in_caps, cap_empty in *.
-  rewrite Hcap in *.
-  match goal with | [H : false = true |- _] => discriminate H end.
+  rewrite Hcap in Hin. discriminate Hin.
 Qed.
 
 (** Specific instances for each effectful directive type. *)

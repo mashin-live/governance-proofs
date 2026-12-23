@@ -1,5 +1,10 @@
 (* Copyright (c) 2026 Alan Lawrence McCann, mashin, Inc.
-   Licensed under MIT. See LICENSE file. *)
+   Licensed under MIT. See LICENSE file.
+
+   The governance architecture formalized in this development is the
+   subject of pending U.S. patent applications by mashin, Inc. The
+   MIT license applies to these proof sources; it does not grant
+   rights under any patents. *)
 
 (** * Lambda^intent Syntax
 
@@ -352,21 +357,78 @@ Definition policy := intent_val -> gov_decision.
 (** A policy set is a list of policies combined with deny-overrides. *)
 Definition policy_set := list policy.
 
-(** Evaluate a policy set: deny overrides allow, escalate overrides allow *)
-Fixpoint eval_policy_set (ps : policy_set) (i : intent_val) : gov_decision :=
+(** Combine the verdicts of a NON-EMPTY list of policies: deny overrides
+    everything, escalate overrides allow, and allow needs every policy to
+    allow. The [[]] arm is the identity of that combination (the tail of a
+    list whose every policy allowed); it is never the verdict of a policy set
+    on its own, because [eval_policy_set] below refuses the empty set before
+    it gets here. *)
+Fixpoint combine_policies (ps : policy_set) (i : intent_val) : gov_decision :=
   match ps with
-  | [] => GovAllow  (** default: allow if no policy applies *)
+  | [] => GovAllow  (** identity of the combination, not a default *)
   | p :: rest =>
     match p i with
     | GovDeny => GovDeny         (** deny overrides everything *)
     | GovEscalate =>
-      match eval_policy_set rest i with
+      match combine_policies rest i with
       | GovDeny => GovDeny       (** deny still overrides *)
       | _ => GovEscalate
       end
-    | GovAllow => eval_policy_set rest i
+    | GovAllow => combine_policies rest i
     end
   end.
+
+(** Evaluate a policy set, fail-closed: an EMPTY policy set denies (no
+    policy admitted the intent, so nothing is allowed; GAP-6438, the
+    platform's fail-closed rule behind Inv 3). A non-empty set combines its
+    policies' verdicts with deny-overrides. *)
+Definition eval_policy_set (ps : policy_set) (i : intent_val) : gov_decision :=
+  match ps with
+  | [] => GovDeny  (** fail-closed: no policy, no admission *)
+  | _ :: _ => combine_policies ps i
+  end.
+
+(** The policy that admits every intent. A witness that wants an allowed
+    run names it explicitly: the empty set denies. *)
+Definition allow_all : policy := fun _ => GovAllow.
+
+(** The fail-closed default, as a theorem: the empty policy set denies every
+    intent. *)
+Theorem eval_policy_set_empty_denies :
+  forall i, eval_policy_set [] i = GovDeny.
+Proof. reflexivity. Qed.
+
+(** And the empty set never allows: no intent is admitted without a policy
+    that admits it. *)
+Theorem eval_policy_set_allow_needs_policy :
+  forall ps i, eval_policy_set ps i = GovAllow -> ps <> [].
+Proof.
+  intros ps i H Hnil. subst ps. discriminate H.
+Qed.
+
+(** Allow is unanimous over the combination: it allows only when every
+    policy in the list allows. *)
+Lemma combine_policies_allow_unanimous :
+  forall ps i, combine_policies ps i = GovAllow ->
+    forall p, In p ps -> p i = GovAllow.
+Proof.
+  induction ps as [| p0 rest IH]; intros i H p Hin.
+  - destruct Hin.
+  - simpl in H. destruct (p0 i) eqn:Hp0; try discriminate H;
+      try (destruct (combine_policies rest i); discriminate H).
+    destruct Hin as [<- | Hin]; [exact Hp0 | exact (IH i H p Hin)].
+Qed.
+
+(** Allow is unanimous: a policy set allows only when it is non-empty and
+    every one of its policies allows. *)
+Theorem eval_policy_set_allow_unanimous :
+  forall ps i, eval_policy_set ps i = GovAllow ->
+    forall p, In p ps -> p i = GovAllow.
+Proof.
+  intros ps i H.
+  destruct ps as [| p0 rest]; [discriminate H |].
+  exact (combine_policies_allow_unanimous (p0 :: rest) i H).
+Qed.
 
 (** Policy evaluation always terminates (it is a fixpoint over a finite list) *)
 Lemma eval_policy_set_total :
