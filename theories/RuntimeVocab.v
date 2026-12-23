@@ -22,9 +22,11 @@ From MashinGov Require Import Governance.
    instantiated here, on the concrete string vocabulary, as an extraction target. *)
 From MashinGov Require Import Directives.
 (* Computer fork (computer-fork:12 (a), 2026-10-25): the effect mode is an INPUT of the
-   admission decision below ([rv_fork_admit]). Held with the computer-fork material
-   until P39 is filed (public_scope.txt); dropped from the staged copy while held. *)
+   admission decision below ([rv_fork_admit]). *)
 From MashinGov Require Import ForkVocab.
+(* Authority withdrawal (GAP-5202): the withdrawal decision on the string vocabulary
+   ([rv_withdrawal_verdict]). *)
+From MashinGov Require WithdrawalVocab.
 From Coq Require Import String List.
 Import ListNotations.
 Open Scope string_scope.
@@ -2692,8 +2694,8 @@ Module RuntimeVocab.
       (trust, effective grants, radius, ceiling: arguments, never a copy taken at
       creation; [computer-fork:4] (a)), the fork's narrowing, its effect mode
       ([computer-fork:5] (a)), the sandbox endpoints the person named, and whether the
-      record or a declared mock answers the step.
-      Nothing here is extracted yet: the runtime twin of the
+      record or a declared mock answers the step. ComputerFork.v proves what this
+      decision guarantees. Nothing here is extracted yet: the runtime twin of the
       vocabulary is checked by the Kore parity exam against ForkVocab's extracted tag
       lists, and this decision reaches the NIF only with the runtime build step that
       computer-fork:12 gates. *)
@@ -2957,5 +2959,61 @@ Module RuntimeVocab.
     /\ rv_fork_create_allowed Evaluated [ "computer.fork.sealed" ] EMLive = false.
   Proof. repeat split; reflexivity. Qed.
 
+  (* ================================================================= *)
+  (* AUTHORITY WITHDRAWAL: the decision on the string vocabulary        *)
+  (* ================================================================= *)
+
+  (** GAP-5202. The withdrawal decision [WithdrawalVocab.wd_decide], taken over the tags the
+      runtime records. An input the vocabulary does not name is refused for standing: it never
+      withdraws and never restores (fail-closed, as an unknown directive tag is refused). The
+      runtime decides with the extracted TABLE of [wd_decide]
+      ([WithdrawalVocab.withdrawal_decision_table]); this is the same function on the string
+      side, and [rv_withdrawal_verdict_is_the_decision] is the round trip. *)
+
+  Definition rv_parse_request_kind (t : string) : option WithdrawalVocab.WRequestKind :=
+    find (fun k => String.eqb (WithdrawalVocab.request_kind_tag k) t)
+      WithdrawalVocab.all_request_kinds.
+
+  Definition rv_parse_standing (t : string) : option WithdrawalVocab.Standing :=
+    find (fun s => String.eqb (WithdrawalVocab.standing_tag s) t) WithdrawalVocab.all_standings.
+
+  Definition rv_parse_grant_state (t : string) : option WithdrawalVocab.GrantState :=
+    find (fun g => String.eqb (WithdrawalVocab.grant_state_tag g) t)
+      WithdrawalVocab.all_grant_states.
+
+  Definition rv_withdrawal_verdict (kind standing state : string) : string :=
+    match rv_parse_request_kind kind, rv_parse_standing standing, rv_parse_grant_state state with
+    | Some k, Some s, Some g => WithdrawalVocab.verdict_tag (WithdrawalVocab.wd_decide k s g)
+    | _, _, _ => WithdrawalVocab.verdict_tag WithdrawalVocab.WVRefusedNoStanding
+    end.
+
+  Theorem rv_withdrawal_verdict_is_the_decision :
+    forall k s g,
+      rv_withdrawal_verdict (WithdrawalVocab.request_kind_tag k) (WithdrawalVocab.standing_tag s)
+        (WithdrawalVocab.grant_state_tag g)
+      = WithdrawalVocab.verdict_tag (WithdrawalVocab.wd_decide k s g).
+  Proof.
+    intros k s g. destruct k; destruct s; destruct g as [| | w]; try destruct w; reflexivity.
+  Qed.
+
+  (** Fail-closed: an input outside the vocabulary never withdraws and never restores. *)
+  Theorem rv_withdrawal_unknown_input_refused :
+    forall kind standing state,
+      (rv_parse_request_kind kind = None \/ rv_parse_standing standing = None
+       \/ rv_parse_grant_state state = None) ->
+      rv_withdrawal_verdict kind standing state = "refused_no_standing".
+  Proof.
+    intros kind standing state H. unfold rv_withdrawal_verdict.
+    destruct H as [H | [H | H]]; rewrite H;
+      [reflexivity | destruct (rv_parse_request_kind kind); reflexivity |
+       destruct (rv_parse_request_kind kind); [destruct (rv_parse_standing standing) |];
+       reflexivity].
+  Qed.
+
+  (** A withdrawal row is a decision, never an effect: asked as a directive, the effect kernel
+      refuses it like any unknown tag. *)
+  Theorem rv_withdrawal_record_tag_unknown :
+    rv_tag_verdict WithdrawalVocab.withdrawal_record_tag = TagUnknown.
+  Proof. reflexivity. Qed.
 
 End RuntimeVocab.

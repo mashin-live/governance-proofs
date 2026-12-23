@@ -41,15 +41,11 @@
     The budget ceiling (guarantee 1) needs no table: it is BudgetAdmission's [effective_limit]
     with the goal's remaining ceiling as one more contributor.
 
-    The tag lists and the decision TABLES are written as literals
+    Same shape as WithdrawalVocab.v: the tag lists and the decision TABLES are written as literals
     and pinned equal, BY COMPUTATION, to the tag functions and to the decisions over every input.
     MashinCore.Kore.ExtractedVocab decodes them from the extraction (extracted/GoalVocab.ml, a
     module no NIF or WASI library links) and MashinCore.Governance.StandingGoal decides with the
     tables, so the runtime's verdict is the graph of the proved function.
-
-    HELD from the public proofs repository (public_scope.txt, hold-id
-    standing-goals-pending-filing): standing-goals-patent:1 recommends a disclosure hold on these
-    mechanisms until P40 is filed.
 
     Dependencies: none (Coq String, List, Bool). *)
 

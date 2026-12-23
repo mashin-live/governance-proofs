@@ -73,10 +73,31 @@ From MashinGov Require GuardrailVerdict.
 From MashinGov Require FlowDecision.
 
 
+(* The one verdict (kernel-sole-decider:1, step 1, lane L2690): every governed chain's stage
+   inputs and the kernel's own family verdicts combined into one Allow or Deny, refusing on any
+   objection and on any required stage absent. Same Require-not-Import treatment. *)
+From MashinGov Require GovernanceDecide.
 
+(* The decision slip (lane L2230, proof-scope-governance-carrying-layer:1 (c)): the kernel's
+   allow issues a directive-scoped slip, and an effect is performed only on a slip the kernel
+   verifies for exactly that directive. Same Require-not-Import treatment. Since lane L2690 the
+   slip is issued only from GovernanceDecide.decide's Allow (DecisionSlip.issue_decided). *)
+From MashinGov Require DecisionSlip.
 
+(* The run checker (GAP-7821, lane L1005): the laws of the engine's step sequencing over a
+   run's own record, and [valid_run], proved sound and complete against them. Same
+   Require-not-Import treatment. *)
+From MashinGov Require RunSequencing.
 
+(* The run checker over an index of the record (GAP-7821, lane L1035): [valid_run_indexed],
+   proved equal to [valid_run] on every plan and record ([valid_run_indexed_eq]). The function
+   the NIF and both kore_kernel_cli entry points call. Same Require-not-Import treatment. *)
+From MashinGov Require RunSequencingIndexed.
 
+(* Egress and rate admission (GAP-6534 item 3, lane L211): may an outbound request reach
+   this host (the host wall: allow and deny patterns, deny wins, link-local never), and may it
+   go now (the tightest rate over the window count). Same Require-not-Import treatment. *)
+From MashinGov Require EgressAdmission.
 
 (* Tier 2 (GAP-6534, lane L142): the trust a called machine runs at (TrustCap), and the
    promotion decisions (PromotionGate: FormalVerificationEvolution instantiated at string
@@ -85,15 +106,20 @@ From MashinGov Require TrustCap.
 From MashinGov Require PromotionGate.
 
 (* The computer-fork vocabulary (computer-fork:12 (a), lane L986): its tag lists are
-   extracted to their own module so the runtime twin can be held to them. Held with the
-   computer-fork material until P39 is filed. Same Require-not-Import treatment. *)
+   extracted to their own module so the runtime twin can be held to them. Same
+   Require-not-Import treatment. *)
 From MashinGov Require ForkVocab.
 
+(* Authority withdrawal (GAP-5202, lane L1012): the withdrawal vocabulary's tag lists and the
+   TABLE of the proved decision (every input, its verdict) are extracted to their own module,
+   so the runtime decides with the graph of [wd_decide] and its vocabulary twin is held to the
+   tags. Same Require-not-Import treatment. *)
+From MashinGov Require WithdrawalVocab.
 
 (* Standing goals (standing-goals:1 to :8 (a), lane L1106): the goal vocabulary's tag lists and
    the TABLES of its three proved decisions (run admission, the self-modification wall, approval
-   by class) are extracted to their own module, so the runtime decides with their graphs. Held
-   (standing-goals-pending-filing). Same Require-not-Import treatment. *)
+   by class) are extracted to their own module, so the runtime decides with their graphs. Same
+   Require-not-Import treatment. *)
 From MashinGov Require GoalVocab.
 
 (* The canonical runtime vocabulary instantiated on the parametric mechanism.
@@ -540,10 +566,55 @@ Separate Extraction
   FlowDecision.flow_decide
 
 
+  (* The one verdict (lane L2690): the kernel's required stages per chain and decide. Reached by
+     decide_nif and issue_decided_nif through Decide_wire; the Elixir mirror is the parity
+     exam's other side only, it decides nothing. *)
+  GovernanceDecide.Objection
+  GovernanceDecide.Refusal
+  GovernanceDecide.Verdict
+  GovernanceDecide.required_stages
+  GovernanceDecide.inputs_for
+  GovernanceDecide.decide
 
+  (* The decision slip (lane L2230): issue only from the kernel's combined Allow over the stage
+     inputs and the recorded allow read from the chain (lane L2690), verify for exactly the
+     presented directive. Reached by issue_decided_nif / verify_slip_nif through Slip_wire;
+     there is NO Elixir mirror, a slip is judged only here. *)
+  DecisionSlip.SlipVerdict
+  DecisionSlip.issue_decided
+  DecisionSlip.verify
+  (* Lane L2884: what the door presents, an absent slip included, is judged here too. *)
+  DecisionSlip.verify_presented
 
+  (* The run checker (GAP-7821): plan, record, laws, verdict, the kind vocabulary the
+     population gate reads, and valid_run itself. Reached by the valid_run NIF and the
+     kore_kernel_cli / kore_kernel_cli_wasi valid_run verb through Run_wire, the one decoder. *)
+  RunSequencing.KindClass
+  RunSequencing.PStep
+  RunSequencing.Plan
+  RunSequencing.Ev
+  RunSequencing.Rec
+  RunSequencing.Law
+  RunSequencing.Verdict
+  RunSequencing.step_kind_names
+  RunSequencing.kind_class
+  RunSequencing.valid_run
 
+  (* The indexed run checker (GAP-7821, lane L1035), proved equal to valid_run. Run_wire calls
+     it; valid_run stays extracted as the reference the equivalence is stated against. *)
+  RunSequencingIndexed.valid_run_indexed
 
+  (* Egress and rate admission (GAP-6534 item 3): the host wall's decision over the
+     declared patterns and the classified host(s), and the rate decision over the window
+     count. Reached by the egress_admit / rate_admit NIFs and kore_kernel_cli verbs through
+     Egress_wire; the Elixir mirror in kore.ex must stay byte-equivalent (the parity exam is
+     the referee). *)
+  EgressAdmission.HostClass
+  EgressAdmission.Pattern
+  EgressAdmission.EVerdict
+  EgressAdmission.egress_admit
+  EgressAdmission.RVerdict
+  EgressAdmission.rate_admit
 
   (* The trust cap (GAP-6534 T2.2): which side of one cap stands (level, ceiling, the
      Untrusted floor for an unknown ceiling, or refuse for an unknown level). Reached by the
@@ -570,6 +641,27 @@ Separate Extraction
      decoded by ExtractedVocab as the family sealed_live_class. *)
   ForkVocab.fork_sealed_live_tags
 
+  (* Authority withdrawal (GAP-5202, lane L1012): the tag lists and the decision table, to
+     extracted/WithdrawalVocab.ml, a module no NIF or WASI library links. MashinCore.Kore.
+     ExtractedVocab decodes them; MashinCore.Governance.Withdrawal decides with the table, and
+     the Kore parity exam holds the runtime's vocabulary twin to the tags by name. *)
+  WithdrawalVocab.withdrawal_request_kind_tags
+  WithdrawalVocab.withdrawal_standing_tags
+  WithdrawalVocab.withdrawal_grant_state_tags
+  WithdrawalVocab.withdrawal_verdict_tags
+  WithdrawalVocab.withdrawal_record_tag
+  WithdrawalVocab.withdrawal_decision_table
+  (* Lane L2853 (kernel-sole-decider:1, worklist step 1): the decision itself, not only its
+     table. [wd_row] (each row evaluates [wd_decide]) and the enumerations its input is drawn
+     from reach the kernel NIF through Vocab_wire, so the withdrawal verdict is the extracted
+     function's answer, computed in the kernel library. [withdrawal_decision_table_is_the_decision]
+     is the proof that the rows are the table; no new proof. The enumerations, not [all_inputs]:
+     [all_inputs] is a flat_map, which would grow the shared extracted List module the WASI kernel
+     and the CLI also build from. *)
+  WithdrawalVocab.all_request_kinds
+  WithdrawalVocab.all_standings
+  WithdrawalVocab.all_grant_states
+  WithdrawalVocab.wd_row
 
   (* Standing goals (lane L1106): the tag lists and the three decision tables, to
      extracted/GoalVocab.ml, a module no NIF or WASI library links. MashinCore.Kore.ExtractedVocab

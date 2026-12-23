@@ -13,7 +13,7 @@
     the effect mode and the fork lineage enter the proved kernel's vocabulary, its
     trace semantics and its admission inputs, with theorems beside them. This file
     is the vocabulary half; the admission decision over it is
-    [RuntimeVocab.rv_fork_admit].
+    [RuntimeVocab.rv_fork_admit] and the theorems are in ComputerFork.v.
 
     The vocabulary, from docs/architecture/2026-10-24_ADR_COMPUTER_FORK.md:
 
@@ -35,12 +35,6 @@
     its tag reaching the list, and the list is what the runtime's parity check
     decodes from the extraction (MashinCore.Kore.ExtractedVocab): a member with no
     runtime twin turns the Kore parity exam red by name.
-
-    This module is HELD from the public proofs repository (public_scope.txt,
-    hold-id p39-pending-filing): the computer-fork material is candidate docket P39,
-    drafted and unfiled, and nothing in it reaches a public surface before it is
-    filed or counsel clears it (ADR "Privacy"). It Requires nothing from MashinGov, so
-    the staged modules can carry their fork parts in held-scope regions that name it.
 
     Dependencies: none (Coq String, List). *)
 
@@ -141,8 +135,8 @@ Proof. intros p H Hp. subst p. discriminate H. Qed.
 (* ================================================================= *)
 
 (** The fork's first record event. [fl_fork_point] is the parent's seal as the
-    record names it; the chain binds it as the lineage event's previous hash.
-    [fl_narrowing] is the fork's declared
+    record names it; the chain binds it as the lineage event's previous hash
+    ([ComputerFork.fork_lineage_verifies]). [fl_narrowing] is the fork's declared
     narrowing: the fork's grants are the parent's effective grants intersected with
     it ([RuntimeVocab.rv_fork_grant]); it is never a grant set of its own. *)
 Record ForkLineage := mk_fork_lineage {
@@ -211,10 +205,10 @@ Definition fork_verdict_reaches_world (v : ForkVerdict) : bool :=
 (** Founder ruling [computer-fork:13] (a), 2026-10-27: an explicit vocabulary list of the
     directive classes a sealed fork may perform live, with the model call on it. A model answer
     is advice, not an effect on the world; its spend is metered to the fork and bounded by the
-    fork's budget. Every other
+    fork's budget ([ComputerFork.sealed_live_class_spend_bounded]). Every other
     capability-bearing directive is withheld (answered from the record or a declared mock
     first), and a directive with no resource argument reads the sandbox radius as the grant
-    alone.
+    alone ([ComputerFork.sandboxed_resourceless_bounded_by_grants_only]).
 
     The members are directive tags as the kernel names them ([RuntimeVocab.rv_required_cap]):
     the model call and its streaming form. [RuntimeVocab.rv_fork_sealed_live_tags_are_model_calls]

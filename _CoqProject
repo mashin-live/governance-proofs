@@ -4,6 +4,7 @@
 # Area: governance kernel (axiom_policy tier kernel)
 theories/Prelude.v
 theories/ForkVocab.v
+theories/WithdrawalVocab.v
 theories/GoalVocab.v
 theories/Directives.v
 theories/Governance.v
@@ -37,6 +38,7 @@ theories/LedgerConnection.v
 theories/IntentEffectCorrespondence.v
 theories/DelegationNonEscalation.v
 theories/AuthorityNonAmplification.v
+theories/AuthorityWithdrawal.v
 theories/GrantLedgerCompleteness.v
 theories/LedgerCompleteness.v
 theories/VersionMonotonicity.v
@@ -61,14 +63,22 @@ theories/PerceptionCompleteness.v
 theories/SensorAuthenticity.v
 theories/ActingScope.v
 theories/GuardrailVerdict.v
+theories/EgressAdmission.v
 theories/FlowDecision.v
+theories/GovernanceDecide.v
+theories/DecisionSlip.v
 theories/TrustCap.v
 theories/PromotionGate.v
+theories/ComputerFork.v
+theories/RunSequencing.v
+theories/RunSequencingIndexed.v
+theories/RunRecordSeal.v
 theories/Extraction.v
 theories/TrustSpecParam.v
 theories/ResourceRadius.v
 theories/TrustSpecBridge.v
 theories/RuntimeVocab.v
+theories/ProgramRadius.v
 theories/InterpreterParam.v
 theories/ParametricCapstone.v
 

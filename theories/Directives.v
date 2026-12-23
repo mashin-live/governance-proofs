@@ -536,10 +536,8 @@ Proof. intros R d. destruct d; simpl; discriminate. Qed.
 
 (** Founder ruling [computer-fork:12] (a), 2026-10-25: the effect mode and the fork
     lineage enter the kernel's vocabulary before any runtime code. The modes, the
-    lineage event and the verdicts are declared in ForkVocab.v (held with the rest of
-    the computer-fork material until P39 is filed: public_scope.txt); this region is
-    where they meet the directive vocabulary. It is dropped from the staged public copy
-    while ForkVocab is held. *)
+    lineage event and the verdicts are declared in ForkVocab.v; this region is where they
+    meet the directive vocabulary. *)
 From MashinGov Require Import ForkVocab.
 
 (** The withheld-by-mode row (D4, [computer-fork:5]): a sealed fork that reaches an
@@ -577,3 +575,28 @@ Theorem fork_verdict_tag_is_not_a_directive_tag :
   forall R (d : DirectiveE R) v, directive_tag d <> fork_verdict_tag v.
 Proof. intros R d v. destruct d; destruct v; simpl; discriminate. Qed.
 
+(* ================================================================= *)
+(* Authority withdrawal: the directive-level vocabulary (GAP-5202)     *)
+(* ================================================================= *)
+
+(** The withdrawal half of Law V. A withdrawal request (revoke, recall, appeal to restore or to
+    confirm) is a DECISION the kernel takes and records, never an effect: its row is keyed on
+    [withdrawal_record_tag], which no directive carries. The vocabulary and the decision are in
+    WithdrawalVocab.v and the theorems in AuthorityWithdrawal.v. *)
+From MashinGov Require Import WithdrawalVocab.
+
+(** The withdrawal row is not a directive: no effect directive's tag is its tag, so a withdrawal
+    is never mistaken for an effect (and the effect kernel answers it unknown:
+    [RuntimeVocab.rv_withdrawal_record_tag_unknown]). *)
+Theorem withdrawal_record_tag_is_not_a_directive_tag :
+  forall R (d : DirectiveE R), directive_tag d <> withdrawal_record_tag.
+Proof. intros R d. destruct d; simpl; discriminate. Qed.
+
+Theorem withdrawal_record_tag_is_not_admission_tag :
+  withdrawal_record_tag <> admission_request_tag.
+Proof. discriminate. Qed.
+
+(** No withdrawal verdict's tag collides with a directive tag. *)
+Theorem withdrawal_verdict_tag_is_not_a_directive_tag :
+  forall R (d : DirectiveE R) v, directive_tag d <> verdict_tag v.
+Proof. intros R d v. destruct d; destruct v; simpl; discriminate. Qed.

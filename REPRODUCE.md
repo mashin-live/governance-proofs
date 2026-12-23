@@ -8,7 +8,7 @@ describes, and `make verify` refuses the page if any of them is stale or was typ
 
 ## 1. What this reproduces, and what it does not
 
-**In full, on your machine:** the governance kernel (69 modules, every theorem
+**In full, on your machine:** the governance kernel (79 modules, every theorem
 checked by `Print Assumptions` against the axiom policy, nothing admitted) and the lambda^intent
 calculus (28 modules, a separate research calculus outside the axiom gate). `make verify`
 rebuilds all of them from source, re-checks every one of them with `coqchk`, and holds every
@@ -23,7 +23,7 @@ of each of their theorems that depends on an axiom (907 theorems in all; section
 digests of the reference built from them and of the shipped artifacts, and the results of the
 batteries that hold the shipped evaluator to that reference.
 
-A further 15 kernel modules are held for now, each for a reason recorded beside
+A further 5 kernel modules are held for now, each for a reason recorded beside
 its hold, and are not described here.
 
 ## 2. Setup
@@ -70,10 +70,10 @@ python3 ./reproduce_page.py --digest
 The last command prints the content digest of the tree you checked out. It must be:
 
 ```
-f18dcba523ef714797604a7f91f5f4551abb2e9c593e3303bbdedc8268e0eeba
+b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea
 ```
 
-That value is a sha256 over every file of the tree except this page (117 files, each
+That value is a sha256 over every file of the tree except this page (127 files, each
 as `shasum -a 256` prints it, sorted by path), so it is the same in every clone of the same
 content, whatever the commit's metadata. Then build and check:
 
@@ -89,15 +89,15 @@ these lines (`...` stands for lines that only Coq can count, such as how many th
 <!-- expected-make-verify -->
 ```
 ==> Gate 1: axiom dependency of EVERY theorem (Print Assumptions over the derived population)
-  axiom register: 130 of 1213 theorems depend on an axiom; all 130 are named in axiom_policy.txt with a reason per axiom
-  scanned: 1213 theorems across 69 modules (derived: _CoqProject -> theorem_population.sh; 28 lambda_intent module(s) excluded as the research calculus)
+  axiom register: 130 of 1542 theorems depend on an axiom; all 130 are named in axiom_policy.txt with a reason per axiom
+  scanned: 1542 theorems across 79 modules (derived: _CoqProject -> theorem_population.sh; 28 lambda_intent module(s) excluded as the research calculus)
 ...
-  OK: all 1213 theorems depend only on axioms their module's tier or a named exception allows.
+  OK: all 1542 theorems depend only on axioms their module's tier or a named exception allows.
 ==> Gate 2: kernel source is admit-free and axiom-free; lambda_intent is admit-free
-  OK: no admit/Admitted/Axiom/Parameter in 69 scanned module(s) (kernel).
+  OK: no admit/Admitted/Axiom/Parameter in 79 scanned module(s) (kernel).
   OK: no admit/Admitted in 28 lambda^intent module(s) either.
-==> Gate 2b: coqchk re-checks every module the build compiles (97 modules, from _CoqProject)
-  OK: coqchk validated all 97 modules.
+==> Gate 2b: coqchk re-checks every module the build compiles (107 modules, from _CoqProject)
+  OK: coqchk validated all 107 modules.
 ==> Gate 3: every theorem CLAIMS.md names exists in this tree, at the tier the claim states
   OK: 12 claim rows cite 21 theorems across 11 modules; every theorem exists in this tree and every row's tier matches axiom_policy.txt, and every cited theorem's wording matches its axiom register row.
   held: 19 claim row(s) cite 19 held module(s), not in this tree (their statements are public, their definitions held; REPRODUCE.md).
@@ -107,10 +107,10 @@ these lines (`...` stands for lines that only Coq can count, such as how many th
   OK: REPRODUCE.md checked: 23 field(s) re-derived from this tree, 22 carried from the source tree (shape checked only: stamp digests, battery results, the held tranche, the source commit); the text is the template's rendering of its own 45 fields.
 ALL GATES PASSED (kernel).
 ==> derived counts
-  governance kernel:      1213 theorems across 69 modules
+  governance kernel:      1542 theorems across 79 modules
   certified execution:    0 theorems across 0 modules
   lambda^intent calculus: 355 theorems across 28 modules (research artifact, not axiom-gated)
-  total:                  1568 theorems across 97 modules
+  total:                  1897 theorems across 107 modules
   (derived: _CoqProject -> axiom_policy.txt tiers -> theorem_population.sh; claim -> theorem map: CLAIMS.md)
 ```
 
@@ -122,7 +122,7 @@ any expected line is missing from `verify.log`.
 Each of these reads the tree directly and does not depend on `make verify` having passed.
 
 **coqchk alone.** After the build, re-check every module the build compiles with the independent
-checker (the same 97 modules Gate 2b checks, derived from `_CoqProject`):
+checker (the same 107 modules Gate 2b checks, derived from `_CoqProject`):
 
 ```bash
 coqchk -silent -R theories MashinGov $(grep -E '^theories/.+\.v$' _CoqProject | sed -e 's|^theories/|MashinGov.|' -e 's|\.v$||' -e 's|/|.|g')
@@ -162,7 +162,7 @@ grep -nE '(^|[^A-Za-z_])(admit|give_up)[.;]|(^|[^A-Za-z_])Admitted[.]|^[[:space:
 git ls-files | grep -vx REPRODUCE.md | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
 ```
 
-prints `f18dcba523ef714797604a7f91f5f4551abb2e9c593e3303bbdedc8268e0eeba  -`.
+prints `b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea  -`.
 
 ## 5. The shipped artifacts and the held tranche
 
@@ -185,7 +185,7 @@ The batteries, as their result files in the product repository record them:
 
 | Battery | What it compares | Result rows | Recorded result |
 |---|---|---|---|
-| full differential (`full_battery_result.tsv`) | the extracted evaluator against the shipped evaluator, case by case | 193 methods | cases=64584 agree=64383 oos=201 diverge=0 |
+| full differential (`full_battery_result.tsv`) | the extracted evaluator against the shipped evaluator, case by case | 193 methods | cases=64583 agree=64382 oos=201 diverge=0 |
 | reference battery (`reference_battery_result.tsv`, battery digest `ac042c4d28d2341e70c5f118f36f449d8685617d40bdc5d3e4ac23523807abc0`) | the WASI reference above against the native extraction | 193 methods | identical on 64584/64584 cases |
 | CORE-MATH kernels (`coremath_battery_result.tsv`) | the transcribed CORE-MATH kernels against the C library, by bits, in three builds | 12 functions | 28780557 inputs, 0 divergences |
 
@@ -448,12 +448,12 @@ depends MashinGov.TierAMath.unary_total PrimFloat.abs,PrimFloat.eqb,PrimFloat.fl
 
 For the governance kernel in this repository:
 
-> **Machine-checked, 0 admitted, reproducible from commit 403b89c10ef886a3f258e5a11bd77740befa511e**
+> **Machine-checked, 0 admitted, reproducible from commit 43f46466ec7a5fef323e2e90bfaf37ba47d275d2**
 
-Rendered on 2026-12-22. The commit named, `403b89c10ef886a3f258e5a11bd77740befa511e`, is the source commit of the
+Rendered on 2026-12-23. The commit named, `43f46466ec7a5fef323e2e90bfaf37ba47d275d2`, is the source commit of the
 mashin-core tree this repository is staged from. The public repository's own commit exists only once the tree is
 published, so this page keys on two values: that source commit, and the content digest
-`f18dcba523ef714797604a7f91f5f4551abb2e9c593e3303bbdedc8268e0eeba` of section 3, which you compute yourself in your clone.
+`b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea` of section 3, which you compute yourself in your clone.
 
 ## 7. When your run disagrees
 
@@ -474,13 +474,13 @@ coremath_battery_diverge= 0
 coremath_battery_inputs= 28780557
 coremath_battery_rows= 12
 counts_check_line=   OK: 2 required derived block(s) match; no hand-typed count in 6 scanned top-level document(s) (*.md, *.opam, *.cff). 1 generated page(s) left to Gate 5.
-derived_counts=   governance kernel:      1213 theorems across 69 modules
+derived_counts=   governance kernel:      1542 theorems across 79 modules
 derived_counts+   certified execution:    0 theorems across 0 modules
 derived_counts+   lambda^intent calculus: 355 theorems across 28 modules (research artifact, not axiom-gated)
-derived_counts+   total:                  1568 theorems across 97 modules
+derived_counts+   total:                  1897 theorems across 107 modules
 derived_counts+   (derived: _CoqProject -> axiom_policy.txt tiers -> theorem_population.sh; claim -> theorem map: CLAIMS.md)
 full_battery_rows= 193
-full_battery_totals= cases=64584 agree=64383 oos=201 diverge=0
+full_battery_totals= cases=64583 agree=64382 oos=201 diverge=0
 gate5_line=   OK: REPRODUCE.md checked: 23 field(s) re-derived from this tree, 22 carried from the source tree (shape checked only: stamp digests, battery results, the held tranche, the source commit); the text is the template's rendering of its own 45 fields.
 gated_artifacts= 14
 held_cert_axiom_families= `PrimFloat`, `PrimInt63`
@@ -735,17 +735,17 @@ held_cert_register_rows+ depends MashinGov.TierAMath.unary_is_munary PrimFloat.a
 held_cert_register_rows+ depends MashinGov.TierAMath.unary_nonnumber_fails PrimFloat.abs,PrimFloat.eqb,PrimFloat.float,PrimFloat.mul,PrimFloat.of_uint63,PrimFloat.opp,PrimInt63.int,PrimInt63.lor,PrimInt63.lsl,PrimInt63.sub
 held_cert_register_rows+ depends MashinGov.TierAMath.unary_total PrimFloat.abs,PrimFloat.eqb,PrimFloat.float,PrimFloat.mul,PrimFloat.of_uint63,PrimFloat.opp,PrimInt63.int,PrimInt63.lor,PrimInt63.lsl,PrimInt63.sub
 held_cert_theorems= 907
-held_other_modules= 15
+held_other_modules= 5
 issues_url= https://github.com/mashin-live/governance-proofs/issues
-kernel_modules= 69
+kernel_modules= 79
 kernel_wasi_sha256= f6f3a67ffec92cc188364594558f8fd5f0915d7609d8633149df457f1a313b5a
 nbank= 130
-nchk= 97
+nchk= 107
 nexcl= 28
 nlscan= 28
-nmod= 69
-nscan= 69
-nthm= 1213
+nmod= 79
+nscan= 79
+nthm= 1542
 opam_depends= "coq" {>= "8.19" & < "8.21"}
 opam_depends+ "coq-itree" {>= "5.2.0"}
 opam_depends+ "coq-paco" {>= "4.2.0"}
@@ -755,10 +755,10 @@ reference_battery_rows= 193
 reference_battery_sha256= ac042c4d28d2341e70c5f118f36f449d8685617d40bdc5d3e4ac23523807abc0
 reference_native_identical= 64584/64584
 reference_wasm_sha256= c5574b6ba7cf6ad11e4c04e7b277d563640be1f177da9b81d1eda33346d035f9
-rendered_on= 2026-12-22
+rendered_on= 2026-12-23
 repo_dir= governance-proofs
 repo_url= https://github.com/mashin-live/governance-proofs
-rung0_statement= Machine-checked, 0 admitted, reproducible from commit 403b89c10ef886a3f258e5a11bd77740befa511e
+rung0_statement= Machine-checked, 0 admitted, reproducible from commit 43f46466ec7a5fef323e2e90bfaf37ba47d275d2
 setup_block= # Install opam (OCaml package manager)
 setup_block+ brew install opam    # macOS
 setup_block+ # apt install opam   # Ubuntu/Debian
@@ -773,8 +773,8 @@ setup_block+ # Install Coq and dependencies
 setup_block+ opam pin add coq 8.19.2
 setup_block+ opam repo add coq-released https://coq.inria.fr/opam/released
 setup_block+ opam install coq-itree coq-paco coq-ext-lib
-source_commit= 403b89c10ef886a3f258e5a11bd77740befa511e
-tree_digest= f18dcba523ef714797604a7f91f5f4551abb2e9c593e3303bbdedc8268e0eeba
-tree_files= 117
+source_commit= 43f46466ec7a5fef323e2e90bfaf37ba47d275d2
+tree_digest= b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea
+tree_files= 127
 -->
 <!-- END reproduce-fields -->

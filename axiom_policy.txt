@@ -35,6 +35,8 @@ tier float PrimFloat.* PrimInt63.*
 module Prelude kernel
 # computer-fork:12 (a) (lane L986, 2026-10-25): the computer-fork vocabulary.
 module ForkVocab kernel
+# GAP-5202 (lane L1012, 2026-10-26): the authority-withdrawal vocabulary and decision table.
+module WithdrawalVocab kernel
 module GoalVocab kernel
 module Directives kernel
 module Governance kernel
@@ -68,6 +70,8 @@ module LedgerConnection kernel
 module IntentEffectCorrespondence kernel
 module DelegationNonEscalation kernel
 module AuthorityNonAmplification kernel
+# GAP-5202 (lane L1012): the withdrawal half of Law V.
+module AuthorityWithdrawal kernel
 module GrantLedgerCompleteness kernel
 module LedgerCompleteness kernel
 module VersionMonotonicity kernel
@@ -88,9 +92,23 @@ module GateVerifierIntegrity kernel
 module Quorum kernel
 module BudgetAdmission kernel
 module GuardrailVerdict kernel
+module EgressAdmission kernel
 module FlowDecision kernel
+module GovernanceDecide kernel
+module DecisionSlip kernel
 module TrustCap kernel
 module PromotionGate kernel
+# computer-fork:12 (a) (lane L986, 2026-10-25): the computer-fork proof obligations.
+module ComputerFork kernel
+# GAP-7821 (lane L1005): the run checker valid_run, extracted to the Kore NIF and the WASI
+# module. Kernel tier because it ships in the kernel's extraction; it uses no axiom at all.
+module RunSequencing kernel
+# GAP-7821 (lane L1035): the indexed run checker valid_run_indexed, proved equal to valid_run
+# (valid_run_indexed_eq) and called by the Kore NIF and the WASI module. Same tier, no axiom.
+module RunSequencingIndexed kernel
+# GAP-8014 (lane L1135, queued-cancel-record:1 (a)): the record seal law, bracketed or the
+# never-started cancel; the standard library only, no axiom at all.
+module RunRecordSeal kernel
 module PerceptionMediation kernel
 module PerceptionCompleteness kernel
 module SensorAuthenticity kernel
@@ -100,6 +118,7 @@ module TrustSpecParam kernel
 module ResourceRadius kernel
 module TrustSpecBridge kernel
 module RuntimeVocab kernel
+module ProgramRadius kernel
 module InterpreterParam kernel
 module ParametricCapstone kernel
 
