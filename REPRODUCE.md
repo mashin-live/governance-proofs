@@ -70,7 +70,7 @@ python3 ./reproduce_page.py --digest
 The last command prints the content digest of the tree you checked out. It must be:
 
 ```
-b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea
+fb1c2c1f7b068a371d3c62ea4a28986d19d29e7d0bde0be29c6a6db368871ff8
 ```
 
 That value is a sha256 over every file of the tree except this page (127 files, each
@@ -162,7 +162,7 @@ grep -nE '(^|[^A-Za-z_])(admit|give_up)[.;]|(^|[^A-Za-z_])Admitted[.]|^[[:space:
 git ls-files | grep -vx REPRODUCE.md | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256
 ```
 
-prints `b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea  -`.
+prints `fb1c2c1f7b068a371d3c62ea4a28986d19d29e7d0bde0be29c6a6db368871ff8  -`.
 
 ## 5. The shipped artifacts and the held tranche
 
@@ -448,12 +448,12 @@ depends MashinGov.TierAMath.unary_total PrimFloat.abs,PrimFloat.eqb,PrimFloat.fl
 
 For the governance kernel in this repository:
 
-> **Machine-checked, 0 admitted, reproducible from commit 43f46466ec7a5fef323e2e90bfaf37ba47d275d2**
+> **Machine-checked, 0 admitted, reproducible from commit 953fb17fdfcc43571a961fca9a2ea878c5d32382**
 
-Rendered on 2026-12-23. The commit named, `43f46466ec7a5fef323e2e90bfaf37ba47d275d2`, is the source commit of the
+Rendered on 2026-12-24. The commit named, `953fb17fdfcc43571a961fca9a2ea878c5d32382`, is the source commit of the
 mashin-core tree this repository is staged from. The public repository's own commit exists only once the tree is
 published, so this page keys on two values: that source commit, and the content digest
-`b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea` of section 3, which you compute yourself in your clone.
+`fb1c2c1f7b068a371d3c62ea4a28986d19d29e7d0bde0be29c6a6db368871ff8` of section 3, which you compute yourself in your clone.
 
 ## 7. When your run disagrees
 
@@ -755,10 +755,10 @@ reference_battery_rows= 193
 reference_battery_sha256= ac042c4d28d2341e70c5f118f36f449d8685617d40bdc5d3e4ac23523807abc0
 reference_native_identical= 64584/64584
 reference_wasm_sha256= c5574b6ba7cf6ad11e4c04e7b277d563640be1f177da9b81d1eda33346d035f9
-rendered_on= 2026-12-23
+rendered_on= 2026-12-24
 repo_dir= governance-proofs
 repo_url= https://github.com/mashin-live/governance-proofs
-rung0_statement= Machine-checked, 0 admitted, reproducible from commit 43f46466ec7a5fef323e2e90bfaf37ba47d275d2
+rung0_statement= Machine-checked, 0 admitted, reproducible from commit 953fb17fdfcc43571a961fca9a2ea878c5d32382
 setup_block= # Install opam (OCaml package manager)
 setup_block+ brew install opam    # macOS
 setup_block+ # apt install opam   # Ubuntu/Debian
@@ -773,8 +773,8 @@ setup_block+ # Install Coq and dependencies
 setup_block+ opam pin add coq 8.19.2
 setup_block+ opam repo add coq-released https://coq.inria.fr/opam/released
 setup_block+ opam install coq-itree coq-paco coq-ext-lib
-source_commit= 43f46466ec7a5fef323e2e90bfaf37ba47d275d2
-tree_digest= b9c4806215ae6763e11280e21d7fd9f733b3e69d5009b08ddb4923486971f4ea
+source_commit= 953fb17fdfcc43571a961fca9a2ea878c5d32382
+tree_digest= fb1c2c1f7b068a371d3c62ea4a28986d19d29e7d0bde0be29c6a6db368871ff8
 tree_files= 127
 -->
 <!-- END reproduce-fields -->
