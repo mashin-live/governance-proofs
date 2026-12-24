@@ -37,7 +37,9 @@ jobs:
       - name: Verify no admitted lemmas
         if: success()
         run: |
-          if grep -r "Admitted\." theories/*.v; then
+          # Match the vernacular and the tactics that leave a goal unproved, not identifiers
+          # that merely end in "Admitted" (verdict constructors such as UVAdmitted and FVAdmitted).
+          if grep -nE "(^|[^A-Za-z0-9_'])(Admitted|admit|give_up)\." theories/*.v; then
             echo "ERROR: Found admitted lemmas"
             exit 1
           fi
